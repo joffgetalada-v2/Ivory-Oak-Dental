@@ -1,0 +1,451 @@
+"""Demo data: services, dentists, patients and a realistic appointment book.
+
+Dates are generated relative to "today" so the dashboard always looks alive.
+Everything here is fictional; e-mail addresses use the reserved example.com
+domain and phone numbers use the 555-01xx range reserved for fiction.
+"""
+
+from __future__ import annotations
+
+import random
+from itertools import accumulate
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.utils import timezone
+
+from .models import Appointment, Dentist, Patient, Service, generate_reference
+from .scheduling import from_minutes, working_windows
+
+# make_password("demo12345", salt="ivoryoakdemo2026"): a fixed hash keeps the demo
+# login valid across serverless instances that each seed their own database.
+DEMO_PASSWORD_HASH = "pbkdf2_sha256$1000000$ivoryoakdemo2026$xM7BjYC3cUnrYkHfPUErwrXS6m84BR8YesMJ9QEDToE="
+
+SERVICES = [
+    # name, category, summary, description, minutes, price, from?
+    (
+        "Check-up & Clean", "preventive",
+        "A thorough exam, scale and polish, and a plan for keeping your smile healthy.",
+        "Your regular visit: a full examination, digital X-rays when needed, a professional scale and "
+        "polish, and personal advice for caring for your teeth at home.",
+        45, "120", False,
+    ),
+    (
+        "Deep Cleaning", "preventive",
+        "Scaling and root planing that treats gum disease and helps stop it coming back.",
+        "A gentle, numbed deep clean below the gum line for patients with gum inflammation or "
+        "periodontal pockets, followed by a tailored maintenance plan.",
+        60, "280", False,
+    ),
+    (
+        "Tooth-Colored Fillings", "restorative",
+        "Natural-looking composite fillings that repair decay and chips in one visit.",
+        "We remove decay and rebuild the tooth with durable, tooth-colored composite that blends in "
+        "with your smile. Most fillings take under an hour.",
+        45, "160", True,
+    ),
+    (
+        "Root Canal Treatment", "restorative",
+        "Relieve tooth pain and save your natural tooth with modern, gentle endodontics.",
+        "Using rotary instruments and a dental microscope, we clean and seal the inside of the tooth "
+        "so you can keep it for years to come.",
+        90, "890", True,
+    ),
+    (
+        "Dental Crowns", "restorative",
+        "Custom porcelain crowns that protect and restore cracked or worn teeth.",
+        "A precisely fitted porcelain crown restores strength and appearance. We scan your tooth "
+        "digitally, so there are no messy impressions.",
+        60, "1050", True,
+    ),
+    (
+        "Teeth Whitening", "cosmetic",
+        "In-chair whitening for a noticeably brighter smile in about an hour.",
+        "Professional whitening with gum protection and a desensitizing finish, plus a take-home "
+        "touch-up kit to keep your results bright.",
+        60, "350", False,
+    ),
+    (
+        "Veneer Consultation", "cosmetic",
+        "Plan your smile makeover with a digital preview of porcelain veneers.",
+        "We photograph and scan your smile, talk through what you would like to change and show you a "
+        "digital mock-up before any treatment begins.",
+        45, "75", False,
+    ),
+    (
+        "Clear Aligner Consultation", "orthodontics",
+        "Find out if clear aligners are right for you, with a 3D scan and treatment plan.",
+        "A relaxed consultation with our orthodontist, including a 3D scan and a simulation of how "
+        "your teeth could move.",
+        30, "0", False,
+    ),
+    (
+        "Braces Adjustment", "orthodontics",
+        "Regular check-ins that keep your orthodontic treatment on track.",
+        "Wire changes, aligner checks and progress reviews for patients in active orthodontic "
+        "treatment.",
+        30, "90", False,
+    ),
+    (
+        "Wisdom Tooth Removal", "surgery",
+        "Comfortable removal of impacted or painful wisdom teeth.",
+        "Assessment with 3D imaging, local anesthetic or sedation options and clear after-care so "
+        "recovery is as smooth as possible.",
+        60, "320", True,
+    ),
+    (
+        "Implant Consultation", "surgery",
+        "Assess bone health and plan a permanent replacement for missing teeth.",
+        "We review your medical history, take a 3D scan and walk you through implant options, "
+        "timelines and costs.",
+        30, "95", False,
+    ),
+    (
+        "Kids' Dental Visit", "pediatric",
+        "A fun, gentle check-up and clean for children under 14.",
+        "Short, positive visits with lots of explanation, fluoride varnish and a sticker at the end. "
+        "Parents are always welcome in the room.",
+        30, "85", False,
+    ),
+    (
+        "Emergency Appointment", "emergency",
+        "Same-day care for toothache, swelling or a broken tooth.",
+        "Call us or book online for the next available emergency slot. We relieve pain first, then "
+        "plan any follow-up treatment.",
+        30, "150", False,
+    ),
+]
+
+DENTISTS = [
+    {
+        "first_name": "Amara", "last_name": "Okafor", "credentials": "DDS",
+        "title": "General & Cosmetic Dentist", "color": "#2F6F5E", "working_days": "0,1,2,3,4",
+        "start_time": time(9, 0), "end_time": time(17, 0), "years_experience": 12,
+        "bio": "Amara believes great dentistry should feel unhurried. She leads our general and cosmetic "
+               "care, from routine check-ups to complete smile makeovers.",
+        "services": ["Check-up & Clean", "Deep Cleaning", "Tooth-Colored Fillings", "Dental Crowns",
+                     "Teeth Whitening", "Veneer Consultation", "Emergency Appointment"],
+    },
+    {
+        "first_name": "Lucas", "last_name": "Bennett", "credentials": "DMD, MS",
+        "title": "Orthodontist", "color": "#B7834D", "working_days": "1,2,3,4,5",
+        "start_time": time(9, 0), "end_time": time(17, 0), "years_experience": 9,
+        "bio": "Lucas has straightened thousands of smiles with braces and clear aligners, and loves "
+               "seeing a patient's confidence grow from one visit to the next.",
+        "services": ["Clear Aligner Consultation", "Braces Adjustment", "Check-up & Clean"],
+    },
+    {
+        "first_name": "Mei Lin", "last_name": "Tan", "credentials": "DDS",
+        "title": "Pediatric Dentist", "color": "#7A5C99", "working_days": "0,2,4,5",
+        "start_time": time(9, 0), "end_time": time(17, 0), "years_experience": 7,
+        "bio": "Mei Lin makes first visits fun. Her calm, playful approach helps children build healthy "
+               "habits and a relaxed attitude to the dentist.",
+        "services": ["Kids' Dental Visit", "Check-up & Clean", "Tooth-Colored Fillings"],
+    },
+    {
+        "first_name": "Daniel", "last_name": "Reyes", "credentials": "DDS, MSD",
+        "title": "Oral Surgeon & Endodontist", "color": "#3D6FA8", "working_days": "0,1,2,3",
+        "start_time": time(10, 0), "end_time": time(18, 0), "years_experience": 15,
+        "bio": "Daniel focuses on root canal treatment, extractions and implant planning, pairing precise "
+               "technique with a famously gentle chair-side manner.",
+        "services": ["Root Canal Treatment", "Wisdom Tooth Removal", "Implant Consultation",
+                     "Emergency Appointment", "Deep Cleaning", "Tooth-Colored Fillings"],
+    },
+]
+
+FIRST_NAMES = [
+    ("Olivia", "female"), ("Liam", "male"), ("Priya", "female"), ("Minh", "male"), ("Hana", "female"),
+    ("Marcus", "male"), ("Sofia", "female"), ("Wei", "male"), ("Grace", "female"), ("Ethan", "male"),
+    ("Chloe", "female"), ("Mateo", "male"), ("Ava", "female"), ("Noah", "male"), ("Isla", "female"),
+    ("Kenji", "male"), ("Amelia", "female"), ("Omar", "male"), ("Zoe", "female"), ("Henry", "male"),
+    ("Yuna", "female"), ("Diego", "male"), ("Harper", "female"), ("Samuel", "male"), ("Leah", "female"),
+    ("Arjun", "male"), ("Nadia", "female"), ("Jack", "male"), ("Emily", "female"), ("Lucas", "male"),
+    ("Fatima", "female"), ("Oscar", "male"), ("Ruby", "female"), ("Daniel", "male"), ("Mia", "female"),
+    ("Aiden", "male"), ("Ella", "female"), ("Theo", "male"), ("Lily", "female"), ("Caleb", "male"),
+    ("Aaliyah", "female"), ("Felix", "male"), ("Camila", "female"), ("Jonah", "male"), ("Maya", "female"),
+    ("Riley", "nonbinary"), ("Sam", "undisclosed"), ("Elena", "female"), ("Tariq", "male"), ("Ines", "female"),
+    ("Hugo", "male"), ("Freya", "female"), ("Rohan", "male"), ("Mila", "female"), ("Kai", "nonbinary"),
+    ("Nora", "female"), ("Leo", "male"), ("Aisha", "female"), ("Ben", "male"), ("Clara", "female"),
+]
+LAST_NAMES = [
+    "Thompson", "Garcia", "Patel", "Nguyen", "Kim", "Johnson", "Martinez", "Chen", "Williams", "Brown",
+    "Davis", "Rodriguez", "Wilson", "Anderson", "Taylor", "Sato", "Moore", "Khan", "Jackson", "Martin",
+    "Lee", "Perez", "White", "Harris", "Clark", "Mehta", "Ali", "Robinson", "Walker", "Young", "Rahman",
+    "King", "Wright", "Scott", "Torres", "Hill", "Green", "Adams", "Baker", "Nelson", "Carter", "Mitchell",
+    "Ramos", "Hughes", "Foster", "Murphy", "Rivera", "Costa", "Novak", "Fischer", "Okoro", "Silva",
+    "Larsen", "Dubois", "Haddad", "Ivanova", "Moreau", "Tanaka", "Schmidt", "O'Connor",
+]
+PATIENT_COUNT = 220
+CHILD_SHARE = 0.13
+MIN_DAYS_BETWEEN_VISITS = 14
+
+STREETS = ["Maple Avenue", "Harbor Street", "Cedar Court", "Linden Way", "Bay View Road", "Elm Street",
+           "Orchard Lane", "Juniper Drive", "Willow Lane", "Birch Terrace", "Seacliff Road", "Hawthorn Place"]
+SUBURBS = ["Harbor District", "Northside", "Westgate", "Old Town", "Riverbend", "Hillcrest"]
+INSURERS = ["BrightCover Health", "Meridian Dental Plan", "Northstar Mutual", "Evergreen Assurance",
+            "Bluewave Health"]
+ALLERGIES = ["Penicillin", "Latex", "Ibuprofen", "Codeine", "Lidocaine (mild reaction)"]
+MEDICAL_NOTES = [
+    "Type 2 diabetes. Check blood sugar before longer procedures.",
+    "Anxious patient. Prefers morning appointments and a quick walkthrough before treatment.",
+    "Takes blood thinners (warfarin). Confirm INR before extractions.",
+    "Mild asthma. Brings an inhaler to appointments.",
+    "Pregnant (second trimester). Avoid X-rays unless essential.",
+    "High blood pressure, well controlled with medication.",
+    "Sensitive gag reflex. Use smaller sensor for X-rays.",
+]
+REASONS = {
+    "preventive": ["Routine six-month check-up.", "Bleeding gums when brushing.", "Due for a clean.",
+                   "New patient, first check-up.", "Some tartar build-up on lower front teeth."],
+    "restorative": ["Sensitivity on lower left molar.", "Chipped front tooth.", "Old filling feels rough.",
+                    "Throbbing pain upper right side.", "Follow-up from last visit's X-rays."],
+    "cosmetic": ["Wedding in two months, want a brighter smile.", "Coffee stains.",
+                 "Interested in veneers for front teeth."],
+    "orthodontics": ["Monthly adjustment.", "Crowding on the bottom teeth.", "Interested in clear aligners.",
+                     "Wire is poking the cheek."],
+    "surgery": ["Wisdom tooth pain, lower right.", "Missing molar, asking about implants.",
+                "Referred for extraction assessment."],
+    "pediatric": ["First dental visit.", "Six-month kids check-up.", "Brushing coaching for a 6-year-old.",
+                  "Wobbly tooth that won't come out."],
+    "emergency": ["Broken tooth while eating.", "Swelling near back tooth.", "Severe toothache since last night."],
+}
+INTERNAL_NOTES = [
+    "Prefers numbing gel before injections.",
+    "Send X-rays to Dr. Reyes for review.",
+    "Recall in 6 months.",
+    "Insurance pre-approval received.",
+    "Paid in full at reception.",
+    "Running 5 minutes late, called ahead.",
+]
+
+
+def fill_rate(offset: int) -> float:
+    if offset < 0:
+        return 0.72
+    if offset == 0:
+        return 0.75
+    if offset <= 3:
+        return 0.62
+    if offset <= 7:
+        return 0.48
+    if offset <= 14:
+        return 0.32
+    return 0.18
+
+
+def ensure_demo_user():
+    User = get_user_model()
+    user, created = User.objects.get_or_create(
+        username=settings.DEMO_USERNAME,
+        defaults={"first_name": "Jamie", "last_name": "Rivera", "email": "frontdesk@ivoryoak.example"},
+    )
+    if created or user.password != DEMO_PASSWORD_HASH or not user.is_active:
+        user.password = DEMO_PASSWORD_HASH
+        user.is_active = True
+        user.save()
+    return user
+
+
+def _aware(day: date, at: time) -> datetime:
+    return timezone.make_aware(datetime.combine(day, at))
+
+
+@transaction.atomic
+def seed_demo(*, seed: int = 2026, days_back: int = 35, days_ahead: int = 28) -> dict:
+    """Replace all clinic data with a fresh, fictional demo data set."""
+    rng = random.Random(seed)
+    now = timezone.localtime()
+    today = now.date()
+
+    Appointment.objects.all().delete()
+    Patient.objects.all().delete()
+    Dentist.objects.all().delete()
+    Service.objects.all().delete()
+    demo_user = ensure_demo_user()
+
+    services = {}
+    for order, (name, category, summary, description, minutes, price, price_from) in enumerate(SERVICES):
+        services[name] = Service.objects.create(
+            name=name, category=category, summary=summary, description=description,
+            duration_minutes=minutes, price=Decimal(price), price_from=price_from, display_order=order,
+        )
+
+    dentists = []
+    for data in DENTISTS:
+        data = dict(data)
+        service_names = data.pop("services")
+        dentist = Dentist.objects.create(email=f"{data['first_name'].split()[0].lower()}@ivoryoak.example", **data)
+        dentist.services.set([services[name] for name in service_names])
+        dentists.append(dentist)
+    dentist_by_last = {d.last_name: d for d in dentists}
+
+    # -- patients ------------------------------------------------------------
+    people, seen = [], set()
+    while len(people) < PATIENT_COUNT:
+        first, gender = rng.choice(FIRST_NAMES)
+        last = rng.choice(LAST_NAMES)
+        if (first, last) not in seen:
+            seen.add((first, last))
+            people.append((first, last, gender))
+
+    patients = []
+    child_names = set()
+    used_phones = set()
+    for index, (first, last, gender) in enumerate(people):
+        is_child = rng.random() < CHILD_SHARE
+        if is_child:
+            child_names.add((first, last))
+        age = rng.randint(4, 13) if is_child else rng.randint(19, 82)
+        dob = today - timedelta(days=age * 365 + rng.randint(0, 364))
+        while True:
+            area = rng.choice(["415", "628", "650", "510", "408", "925", "707", "831", "209", "559"])
+            phone = f"({area}) 555-01{rng.randint(0, 99):02d}"
+            if phone not in used_phones:
+                used_phones.add(phone)
+                break
+        if index < 9:  # a few brand-new patients this month
+            created = now - timedelta(days=rng.randint(0, max(today.day - 1, 0)), hours=rng.randint(0, 8))
+        else:
+            created = now - timedelta(days=rng.randint(40, 720), hours=rng.randint(0, 23))
+        preferred = None
+        if is_child:
+            preferred = dentist_by_last["Tan"]
+        elif rng.random() < 0.45:
+            preferred = rng.choice(dentists)
+        patients.append(
+            Patient(
+                first_name=first,
+                last_name=last,
+                email="" if rng.random() < 0.08 else
+                f"{first}.{last}{index}@example.com".lower().replace(" ", "").replace("'", ""),
+                phone=phone,
+                date_of_birth=dob,
+                gender=gender,
+                address=f"{rng.randint(4, 980)} {rng.choice(STREETS)}, {rng.choice(SUBURBS)}",
+                insurance_provider="" if rng.random() < 0.3 else rng.choice(INSURERS),
+                insurance_member_id="" if rng.random() < 0.3 else f"{rng.choice('ABCDEFGHJK')}{rng.randint(1000000, 9999999)}",
+                allergies=rng.choice(ALLERGIES) if rng.random() < 0.16 else "",
+                medical_notes=rng.choice(MEDICAL_NOTES) if rng.random() < 0.22 else "",
+                preferred_dentist=preferred,
+                source=rng.choices(
+                    [s.value for s in Patient.Source], weights=[40, 30, 12, 18]
+                )[0],
+                created_at=created,
+            )
+        )
+    patients = Patient.objects.bulk_create(patients)
+    # A few archived ("removed") patients show the archive feature.
+    for patient in patients[-4:]:
+        patient.is_archived = True
+        patient.archived_at = now - timedelta(days=rng.randint(10, 60))
+        patient.save(update_fields=["is_archived", "archived_at"])
+
+    active = [p for p in patients if not p.is_archived]
+    adults = [p for p in active if (p.first_name, p.last_name) not in child_names]
+    children = [p for p in active if (p.first_name, p.last_name) in child_names]
+    weights = {p.pk: rng.choice([1, 1, 2, 3]) for p in active}
+    last_visit: dict[int, date] = {}
+
+    # -- appointments ----------------------------------------------------------
+    service_weights = {
+        "Check-up & Clean": 6, "Kids' Dental Visit": 6, "Braces Adjustment": 6, "Tooth-Colored Fillings": 4,
+        "Clear Aligner Consultation": 3, "Deep Cleaning": 2, "Teeth Whitening": 2, "Emergency Appointment": 2,
+        "Root Canal Treatment": 2, "Dental Crowns": 1, "Veneer Consultation": 1, "Wisdom Tooth Removal": 2,
+        "Implant Consultation": 2,
+    }
+    dentist_services = {d.pk: list(d.services.all()) for d in dentists}
+    service_cum = {
+        pk: list(accumulate(service_weights.get(s.name, 1) for s in offered))
+        for pk, offered in dentist_services.items()
+    }
+    pools = {
+        "pediatric": (children, list(accumulate(weights[p.pk] for p in children))),
+        "default": (adults, list(accumulate(weights[p.pk] for p in adults))),
+    }
+    references: set[str] = set()
+    appointments = []
+
+    for offset in range(-days_back, days_ahead + 1):
+        day = today + timedelta(days=offset)
+        for dentist in dentists:
+            offered = dentist_services[dentist.pk]
+            for w_start, w_end in working_windows(dentist, day):
+                t = w_start
+                while t < w_end:
+                    service = rng.choices(offered, cum_weights=service_cum[dentist.pk])[0]
+                    duration = service.duration_minutes
+                    if t + duration > w_end or rng.random() >= fill_rate(offset):
+                        t += rng.choice([15, 30, 30, 45])
+                        continue
+                    pool, cum = pools["pediatric" if service.category == "pediatric" else "default"]
+                    for _ in range(12):
+                        patient = rng.choices(pool, cum_weights=cum)[0]
+                        previous = last_visit.get(patient.pk)
+                        if previous is None or (day - previous).days >= MIN_DAYS_BETWEEN_VISITS:
+                            break
+                    else:
+                        t += 15
+                        continue
+                    last_visit[patient.pk] = day
+
+                    start, end = from_minutes(t), from_minutes(t + duration)
+                    start_at, end_at = _aware(day, start), _aware(day, end)
+                    channel = rng.choices(["online", "phone", "front_desk", "walk_in"], weights=[45, 35, 12, 8])[0]
+                    if channel == "walk_in" and offset > 0:
+                        channel = "phone"
+
+                    if end_at <= now:
+                        status = rng.choices(["completed", "no_show", "cancelled"], weights=[86, 5, 9])[0]
+                    elif start_at <= now:
+                        status = "checked_in"
+                    elif channel == "online" and rng.random() < (0.15 if offset == 0 else 0.24):
+                        # Only online requests wait for the front desk to confirm them.
+                        status = "pending"
+                    elif offset > 0 and rng.random() < 0.05:
+                        status = "cancelled"
+                    else:
+                        status = "confirmed"
+
+                    if offset < 0:
+                        created_at = start_at - timedelta(days=rng.randint(1, 21), hours=rng.randint(0, 9))
+                    elif status == "pending":
+                        created_at = now - timedelta(minutes=rng.randint(20, 2 * 24 * 60))
+                    else:
+                        created_at = min(now - timedelta(minutes=rng.randint(5, 600)),
+                                         now - timedelta(days=rng.randint(0, 14)))
+                    reference = generate_reference()
+                    while reference in references:
+                        reference = generate_reference()
+                    references.add(reference)
+
+                    appointments.append(
+                        Appointment(
+                            reference=reference,
+                            patient=patient,
+                            dentist=dentist,
+                            service=service,
+                            date=day,
+                            start_time=start,
+                            end_time=end,
+                            status=status,
+                            channel=channel,
+                            price=service.price,
+                            reason=rng.choice(REASONS[service.category]) if rng.random() < 0.65 else "",
+                            internal_notes=rng.choice(INTERNAL_NOTES) if rng.random() < 0.15 else "",
+                            created_by=demo_user if channel in ("front_desk", "phone") else None,
+                            created_at=created_at,
+                            status_changed_at=created_at,
+                        )
+                    )
+                    t += duration + (15 if rng.random() < 0.2 else 0)
+
+    Appointment.objects.bulk_create(appointments, batch_size=500)
+    return {
+        "services": len(services),
+        "dentists": len(dentists),
+        "patients": len(patients),
+        "appointments": len(appointments),
+    }

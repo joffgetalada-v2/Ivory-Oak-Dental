@@ -1,0 +1,14 @@
+{% load clinic_tags %}{% if is_paginated %}
+<nav class="pagination" aria-label="Pagination">
+  <p class="muted small">Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ paginator.count }}</p>
+  <div class="cluster">
+    {% if page_obj.has_previous %}
+      <a class="btn btn-secondary btn-sm" href="{% qs page=page_obj.previous_page_number %}" data-live-link>{% icon 'chevron-left' 16 %} Previous</a>
+    {% endif %}
+    <span class="page-indicator">Page {{ page_obj.number }} of {{ paginator.num_pages }}</span>
+    {% if page_obj.has_next %}
+      <a class="btn btn-secondary btn-sm" href="{% qs page=page_obj.next_page_number %}" data-live-link>Next {% icon 'chevron-right' 16 %}</a>
+    {% endif %}
+  </div>
+</nav>
+{% endif %}

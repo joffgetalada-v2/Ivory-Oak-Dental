@@ -1,0 +1,15 @@
+<div class="field{% if field.errors %} has-error{% endif %}{% if span %} span-{{ span }}{% endif %}">
+  {% if field.field.widget.input_type == "checkbox" and field.field.widget.allow_multiple_selected %}
+    <span class="field-label" id="{{ field.auto_id }}_label">{{ field.label }}</span>
+    <div class="check-grid" role="group" aria-labelledby="{{ field.auto_id }}_label">
+      {% for option in field %}<label class="check">{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}
+    </div>
+  {% elif field.field.widget.input_type == "checkbox" %}
+    <label class="check check-row">{{ field }}<span>{{ field.label }}</span></label>
+  {% else %}
+    <label class="field-label" for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="optional">optional</span>{% endif %}</label>
+    {{ field }}
+  {% endif %}
+  {% if field.help_text %}<p class="field-help">{{ field.help_text }}</p>{% endif %}
+  {% for error in field.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+</div>

@@ -1,0 +1,49 @@
+{% extends "base.html" %}{% load clinic_tags %}
+{% block title %}Staff sign in · {{ CLINIC.name }}{% endblock %}
+{% block body_class %}auth{% endblock %}
+{% block body %}
+<main id="main" class="auth-shell">
+  <section class="auth-aside">
+    <a class="brand brand-light" href="{% url 'clinic:home' %}">{% include "components/brand.html" %}</a>
+    <div class="auth-aside-copy">
+      <h1>The front desk, without the paperwork.</h1>
+      <p>Patients, bookings and the day's schedule in one calm place. Online bookings arrive here instantly.</p>
+      <ul class="auth-points">
+        <li>{% icon 'calendar' 18 %} Day &amp; week calendar for every dentist</li>
+        <li>{% icon 'users' 18 %} Patient records with full visit history</li>
+        <li>{% icon 'check-circle' 18 %} One-click confirm, check-in and complete</li>
+      </ul>
+    </div>
+    <p class="auth-foot">Ivory &amp; Oak is a fictional clinic created as a portfolio project.</p>
+  </section>
+
+  <section class="auth-main">
+    <div class="auth-card">
+      <h2 class="display-xs">Staff sign in</h2>
+      <p class="muted">Manage patients, appointments and the clinic calendar.</p>
+
+      {% if DEMO_MODE %}
+      <form method="post" action="{% url 'clinic:demo_login' %}" class="demo-login">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <button class="btn btn-primary btn-lg btn-block" type="submit">{% icon 'log-in' 18 %} Continue as demo receptionist</button>
+        <p class="tiny muted center">No password needed. Or sign in below with <code>{{ DEMO_USERNAME }}</code> / <code>{{ DEMO_PASSWORD }}</code>.</p>
+      </form>
+      <div class="divider"><span>or sign in</span></div>
+      {% endif %}
+
+      <form method="post" action="{% url 'clinic:login' %}" class="stack">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger" role="alert">{% icon 'alert' 18 %}<div>{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div></div>
+        {% endif %}
+        {% include "components/field.html" with field=form.username %}
+        {% include "components/field.html" with field=form.password %}
+        <button class="btn btn-secondary btn-block" type="submit">Sign in</button>
+      </form>
+      <a class="back-link" href="{% url 'clinic:home' %}">{% icon 'arrow-left' 15 %} Back to the website</a>
+    </div>
+  </section>
+</main>
+{% endblock %}

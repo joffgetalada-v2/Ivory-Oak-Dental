@@ -1,0 +1,73 @@
+{% extends "base.html" %}{% load clinic_tags %}
+{% block body_class %}site{% endblock %}
+{% block body %}
+{% if DEMO_MODE %}
+<div class="demo-ribbon">
+  <div class="container demo-ribbon-inner">
+    <p><span class="demo-tag">Portfolio demo</span> Ivory &amp; Oak is a fictional clinic. Book a test appointment or explore the staff side.</p>
+    <a href="{% url 'clinic:login' %}">Open the staff dashboard {% icon 'arrow-right' 14 %}</a>
+  </div>
+</div>
+{% endif %}
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="{% url 'clinic:home' %}" aria-label="{{ CLINIC.name }}, home">{% include "components/brand.html" %}</a>
+    {% with name=request.resolver_match.url_name %}
+    <nav class="site-nav" id="site-nav" aria-label="Main" data-site-nav>
+      <a href="{% url 'clinic:services' %}"{% if name == 'services' %} aria-current="page"{% endif %}>Treatments</a>
+      <a href="{% url 'clinic:team' %}"{% if name == 'team' %} aria-current="page"{% endif %}>Our dentists</a>
+      <a href="{% url 'clinic:home' %}#visit">Visit us</a>
+      <a href="{% url 'clinic:manage_booking' %}"{% if name == 'manage_booking' or name == 'manage_booking_detail' %} aria-current="page"{% endif %}>Manage booking</a>
+      <a class="site-nav-staff" href="{% url 'clinic:dashboard' %}">{% icon 'lock' 16 %} Staff login</a>
+    </nav>
+    {% endwith %}
+    <div class="header-actions">
+      <a class="btn btn-ghost btn-sm hide-md" href="{% url 'clinic:dashboard' %}">{% icon 'lock' 15 %} Staff</a>
+      <a class="btn btn-primary btn-sm" href="{% url 'clinic:book' %}">Book now</a>
+      <button class="btn btn-icon nav-toggle" type="button" aria-controls="site-nav" aria-expanded="false" data-nav-toggle>
+        {% icon 'menu' 20 %}<span class="sr-only">Menu</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-grid">
+    <div class="footer-brand">
+      <a class="brand brand-light" href="{% url 'clinic:home' %}">{% include "components/brand.html" %}</a>
+      <p>{{ CLINIC.tagline }}. Unhurried appointments, clear advice and a team that remembers your name.</p>
+    </div>
+    <div>
+      <h2 class="footer-title">Clinic</h2>
+      <ul class="footer-links">
+        <li><a href="{% url 'clinic:services' %}">Treatments &amp; prices</a></li>
+        <li><a href="{% url 'clinic:team' %}">Our dentists</a></li>
+        <li><a href="{% url 'clinic:book' %}">Book online</a></li>
+        <li><a href="{% url 'clinic:manage_booking' %}">Manage a booking</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2 class="footer-title">Visit</h2>
+      <ul class="footer-links">
+        <li>{{ CLINIC.address_line1 }}<br>{{ CLINIC.address_line2 }}</li>
+        <li><a href="tel:{{ CLINIC.phone|cut:' '|cut:'('|cut:')'|cut:'-' }}">{{ CLINIC.phone }}</a></li>
+        <li><a href="mailto:{{ CLINIC.email }}">{{ CLINIC.email }}</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2 class="footer-title">Opening hours</h2>
+      <ul class="footer-hours">
+        {% for days, hours in CLINIC.hours %}<li><span>{{ days }}</span><span>{{ hours }}</span></li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+  <div class="container footer-bottom">
+    <p>© {% now "Y" %} {{ CLINIC.name }}. A fictional clinic, built as a Django portfolio project. No real patient data.</p>
+    <a href="{% url 'clinic:dashboard' %}">Staff dashboard {% icon 'arrow-right' 14 %}</a>
+  </div>
+</footer>
+{% endblock %}

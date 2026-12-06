@@ -1,0 +1,11 @@
+{% load clinic_tags %}<dialog class="modal" id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <form method="dialog" class="modal-card">
+    <span class="modal-icon" aria-hidden="true">{% icon 'alert' 22 %}</span>
+    <h2 class="modal-title" id="confirm-title" data-confirm-title>Are you sure?</h2>
+    <p class="modal-text" id="confirm-text" data-confirm-text></p>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" value="cancel">Cancel</button>
+      <button class="btn btn-danger" value="confirm" data-confirm-ok>Confirm</button>
+    </div>
+  </form>
+</dialog>

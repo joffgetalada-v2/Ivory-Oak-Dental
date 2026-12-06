@@ -1,0 +1,37 @@
+{% extends "dashboard/base.html" %}{% load clinic_tags %}
+{% block page_title %}Team{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Team</h1>
+    <p class="page-sub">Working days, hours and treatments decide which times patients can book.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="{% url 'clinic:dentist_create' %}">{% icon 'plus' 16 %} Add dentist</a>
+  </div>
+</div>
+<div class="grid grid-2">
+  {% for dentist in dentists %}
+  <article class="card card-pad team-admin{% if not dentist.is_active %} is-inactive{% endif %}">
+    <div class="spread">
+      <div class="person person-lg">
+        <span class="avatar avatar-lg" style="--av: {{ dentist.color }}">{{ dentist.initials }}</span>
+        <span class="person-text"><strong>{{ dentist.full_name }}{% if dentist.credentials %}, {{ dentist.credentials }}{% endif %}</strong><span>{{ dentist.title }}</span></span>
+      </div>
+      {% if dentist.is_active %}<span class="badge tone-green"><span class="badge-dot"></span>Accepting bookings</span>{% else %}<span class="badge tone-slate">Inactive</span>{% endif %}
+    </div>
+    <dl class="mini-dl mini-dl-row">
+      <div><dt>Days</dt><dd>{{ dentist.working_days_display }}</dd></div>
+      <div><dt>Hours</dt><dd>{{ dentist.start_time|time:"g:i A" }} – {{ dentist.end_time|time:"g:i A" }}</dd></div>
+      <div><dt>Today</dt><dd>{{ dentist.today_count }} booked</dd></div>
+      <div><dt>Upcoming</dt><dd>{{ dentist.upcoming_count }}</dd></div>
+    </dl>
+    <ul class="tag-list tag-list-sm">{% for s in dentist.services.all %}<li>{{ s.name }}</li>{% endfor %}</ul>
+    <div class="cluster">
+      <a class="btn btn-secondary btn-sm" href="{% url 'clinic:dentist_update' dentist.pk %}">{% icon 'pencil' 15 %} Edit</a>
+      <a class="btn btn-ghost btn-sm" href="{% url 'clinic:calendar' %}?view=week&amp;dentist={{ dentist.pk }}">{% icon 'calendar' 15 %} Week schedule</a>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,187 @@
+{% extends "dashboard/base.html" %}{% load clinic_tags humanize %}
+{% block page_title %}Overview{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="page-kicker">{{ today|date:"l, j F Y" }}</p>
+    <h1 class="page-title">{{ greeting }}, {{ user.first_name|default:user.username }}</h1>
+    <p class="page-sub">
+      {% if todays %}{{ remaining_count }} of {{ todays|length }} appointment{{ todays|length|pluralize }} still to go today{% if next_up %}. Next: <strong>{{ next_up.patient.full_name }}</strong> at {{ next_up.start_time|time:"g:i A" }}{% endif %}.
+      {% else %}No appointments today.{% endif %}
+    </p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-secondary" href="{% url 'clinic:calendar' %}?view=day">{% icon 'calendar' 16 %} Today's calendar</a>
+  </div>
+</div>
+
+<div class="kpi-grid">
+  <a class="kpi" href="{% url 'clinic:appointment_list' %}?tab=today">
+    <span class="kpi-icon tone-teal">{% icon 'calendar-check' 18 %}</span>
+    <span class="kpi-label">Today</span>
+    <span class="kpi-value">{{ todays|length }}</span>
+    <span class="kpi-meta">{{ remaining_count }} remaining · {{ week_count }} this week</span>
+  </a>
+  <a class="kpi" href="{% url 'clinic:appointment_list' %}?status=pending">
+    <span class="kpi-icon tone-amber">{% icon 'clock' 18 %}</span>
+    <span class="kpi-label">Awaiting confirmation</span>
+    <span class="kpi-value">{{ pending_total }}</span>
+    <span class="kpi-meta">Online booking requests</span>
+  </a>
+  <a class="kpi" href="{% url 'clinic:patient_list' %}">
+    <span class="kpi-icon tone-violet">{% icon 'users' 18 %}</span>
+    <span class="kpi-label">Active patients</span>
+    <span class="kpi-value">{{ active_patients|intcomma }}</span>
+    <span class="kpi-meta">+{{ new_patients }} new this month</span>
+  </a>
+  <div class="kpi">
+    <span class="kpi-icon tone-green">{% icon 'dollar' 18 %}</span>
+    <span class="kpi-label">Revenue this month</span>
+    <span class="kpi-value">{{ revenue|money }}</span>
+    <span class="kpi-meta">{{ completed_count }} completed visits · {{ no_show_rate }}% no-shows</span>
+  </div>
+</div>
+
+<div class="dash-grid">
+  <section class="card">
+    <header class="card-head">
+      <div>
+        <h2 class="card-title">Today's schedule</h2>
+        <p class="card-sub">Check patients in and complete visits as the day goes.</p>
+      </div>
+      <a class="btn btn-ghost btn-sm" href="{% url 'clinic:appointment_list' %}?tab=today">View all</a>
+    </header>
+    {% if todays %}
+    <ol class="schedule">
+      {% for appt in todays %}
+      <li class="schedule-item{% if appt.status == 'completed' or appt.status == 'no_show' %} is-done{% endif %}{% if appt == next_up %} is-next{% endif %}" data-appointment>
+        <div class="schedule-time">
+          <strong>{{ appt.start_time|time:"g:i" }}</strong><span>{{ appt.start_time|time:"A" }}</span>
+        </div>
+        <span class="schedule-bar" style="--av: {{ appt.dentist.color }}" aria-hidden="true"></span>
+        <div class="schedule-main">
+          <a class="schedule-patient" href="{% url 'clinic:appointment_detail' appt.pk %}">{{ appt.patient.full_name }}</a>
+          {% if appt.patient.allergies %}<span class="allergy-flag" title="Allergy: {{ appt.patient.allergies }}">{% icon 'alert' 13 %} {{ appt.patient.allergies }}</span>{% endif %}
+          <span class="schedule-meta">{{ appt.service.name }} · {{ appt.dentist.full_name }} · {{ appt.duration_minutes }} min</span>
+        </div>
+        <div class="schedule-side">
+          {% include "components/status_badge.html" with appointment=appt %}
+          {% include "dashboard/appointments/_quick_actions.html" with appointment=appt compact=True %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+      <div class="empty-state">
+        <span class="empty-icon">{% icon 'sun' 24 %}</span>
+        <h3>A quiet day</h3>
+        <p>{% if today.weekday == 6 %}The clinic is closed on Sundays.{% else %}Nothing is booked for today yet.{% endif %}</p>
+        <a class="btn btn-primary btn-sm" href="{% url 'clinic:appointment_create' %}">{% icon 'plus' 16 %} New appointment</a>
+      </div>
+    {% endif %}
+  </section>
+
+  <div class="dash-side">
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <h2 class="card-title">Needs confirmation</h2>
+          <p class="card-sub">{{ pending_total }} request{{ pending_total|pluralize }} waiting</p>
+        </div>
+        {% if pending_total > 5 %}<a class="btn btn-ghost btn-sm" href="{% url 'clinic:appointment_list' %}?status=pending">All</a>{% endif %}
+      </header>
+      {% if pending %}
+      <ul class="pending-list">
+        {% for appt in pending %}
+        <li class="pending-item" data-appointment>
+          <div class="pending-main">
+            <a href="{% url 'clinic:appointment_detail' appt.pk %}"><strong>{{ appt.patient.full_name }}</strong></a>
+            <span class="muted small">{{ appt.service.name }} · {{ appt.date|date:"D j M" }}, {{ appt.start_time|time:"g:i A" }}</span>
+            <span class="muted tiny">{{ appt.dentist.full_name }} · via {{ appt.get_channel_display|lower }}</span>
+          </div>
+          <div class="pending-actions">
+            {% include "components/status_badge.html" with appointment=appt %}
+            <div class="cluster cluster-tight">
+              <button class="btn btn-soft btn-xs" type="button" data-set-status="confirmed" data-url="{% url 'clinic:appointment_status' appt.pk %}">{% icon 'check' 14 %} Confirm</button>
+              <button class="btn btn-ghost btn-xs" type="button" data-set-status="cancelled" data-url="{% url 'clinic:appointment_status' appt.pk %}" data-confirm="The time slot will be released." data-confirm-title="Decline this request?" data-confirm-ok="Decline">Decline</button>
+            </div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+        <p class="empty-inline">{% icon 'check-circle' 16 %} You're all caught up.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <h2 class="card-title">Bookings, next 7 days</h2>
+          <p class="card-sub">Appointments booked per day</p>
+        </div>
+      </header>
+      <div class="bars" role="img" aria-label="Bookings per day for the next seven days">
+        {% for d in load %}
+        <div class="bar-col{% if not d.open %} is-closed{% endif %}{% if forloop.first %} is-today{% endif %}" title="{{ d.date|date:'l j M' }}: {% if d.open %}{{ d.count }} appointment{{ d.count|pluralize }}{% else %}closed{% endif %}">
+          <span class="bar-value">{% if d.open and forloop.first or d.open and d.count == peak %}{{ d.count }}{% endif %}</span>
+          <span class="bar-track"><span class="bar" style="height: {% if d.open %}{% widthratio d.count peak 100 %}{% else %}0{% endif %}%"></span></span>
+          <span class="bar-label">{% if forloop.first %}Today{% else %}{{ d.date|date:"D" }}{% endif %}</span>
+        </div>
+        {% endfor %}
+      </div>
+      <table class="sr-only">
+        <caption>Bookings per day</caption>
+        <tr><th scope="col">Day</th><th scope="col">Appointments</th></tr>
+        {% for d in load %}<tr><td>{{ d.date|date:"l j M" }}</td><td>{% if d.open %}{{ d.count }}{% else %}Closed{% endif %}</td></tr>{% endfor %}
+      </table>
+    </section>
+
+    <section class="card">
+      <header class="card-head">
+        <h2 class="card-title">Newest patients</h2>
+        <a class="btn btn-ghost btn-sm" href="{% url 'clinic:patient_list' %}?sort=newest">All</a>
+      </header>
+      <ul class="people-list">
+        {% for p in recent_patients %}
+        <li>
+          <a class="person" href="{{ p.get_absolute_url }}">
+            <span class="avatar avatar-sm {{ p.full_name|avatar_tone }}">{{ p.initials }}</span>
+            <span class="person-text"><strong>{{ p.full_name }}</strong><span>Added {{ p.created_at|naturaltime }} · {{ p.get_source_display }}</span></span>
+            {% icon 'chevron-right' 16 %}
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+  </div>
+</div>
+
+{% if upcoming %}
+<section class="card">
+  <header class="card-head">
+    <div>
+      <h2 class="card-title">Coming up</h2>
+      <p class="card-sub">The next appointments after today</p>
+    </div>
+    <a class="btn btn-ghost btn-sm" href="{% url 'clinic:appointment_list' %}">All upcoming</a>
+  </header>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>When</th><th>Patient</th><th>Treatment</th><th>Dentist</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for appt in upcoming %}
+        <tr>
+          <td><a class="cell-link" href="{% url 'clinic:appointment_detail' appt.pk %}"><strong>{{ appt.date|date:"D j M" }}</strong><span class="muted">{{ appt.start_time|time:"g:i A" }}</span></a></td>
+          <td>{{ appt.patient.full_name }}</td>
+          <td>{{ appt.service.name }}</td>
+          <td><span class="dentist-dot" style="--av: {{ appt.dentist.color }}"></span>{{ appt.dentist.full_name }}</td>
+          <td>{% include "components/status_badge.html" with appointment=appt %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

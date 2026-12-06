@@ -1,0 +1,35 @@
+{% extends "dashboard/base.html" %}{% load clinic_tags %}
+{% block page_title %}{% if object %}Edit {{ object.name }}{% else %}Add treatment{% endif %}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'clinic:service_list' %}">Treatments</a>{% icon 'chevron-right' 14 %}<span>{% if object %}{{ object.name }}{% else %}New treatment{% endif %}</span></nav>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">{% if object %}Edit {{ object.name }}{% else %}Add a treatment{% endif %}</h1>
+    <p class="page-sub">Assign treatments to dentists on the Team page.</p>
+  </div>
+</div>
+<form method="post" class="form-card card" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert-danger">{% icon 'alert' 18 %}<div>{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div></div>{% endif %}
+  <fieldset class="form-section">
+    <legend>Treatment</legend>
+    <div class="form-grid">
+      {% include "components/field.html" with field=form.name %}
+      {% include "components/field.html" with field=form.category %}
+      {% include "components/field.html" with field=form.duration_minutes %}
+      {% include "components/field.html" with field=form.price %}
+      {% include "components/field.html" with field=form.summary span="full" %}
+      {% include "components/field.html" with field=form.description span="full" %}
+      {% include "components/field.html" with field=form.display_order %}
+      <div class="field-stack">
+        {% include "components/field.html" with field=form.price_from %}
+        {% include "components/field.html" with field=form.is_active %}
+      </div>
+    </div>
+  </fieldset>
+  <div class="form-actions">
+    <a class="btn btn-ghost" href="{% url 'clinic:service_list' %}">Cancel</a>
+    <button class="btn btn-primary" type="submit">{% icon 'check' 16 %} Save treatment</button>
+  </div>
+</form>
+{% endblock %}

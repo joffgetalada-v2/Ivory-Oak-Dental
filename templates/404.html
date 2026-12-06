@@ -1,0 +1,16 @@
+{% extends "public/base.html" %}{% load clinic_tags %}
+{% block title %}Page not found · {{ CLINIC.name }}{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="container narrow center">
+    <span class="confirm-icon confirm-icon-muted">{% icon 'tooth' 30 %}</span>
+    <p class="eyebrow">Error 404</p>
+    <h1 class="display-sm">This page seems to have gone missing</h1>
+    <p class="lead">The link may be old, or the page was moved. Let's get you back on track.</p>
+    <div class="cluster center-cluster">
+      <a class="btn btn-primary" href="{% url 'clinic:home' %}">Go to the homepage</a>
+      <a class="btn btn-secondary" href="{% url 'clinic:book' %}">Book an appointment</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

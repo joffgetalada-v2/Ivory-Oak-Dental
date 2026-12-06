@@ -1,0 +1,66 @@
+{% extends "base.html" %}{% load clinic_tags %}
+{% block title %}{% block page_title %}Dashboard{% endblock %} · {{ CLINIC.short_name }} staff{% endblock %}
+{% block body_class %}app{% endblock %}
+{% block body %}
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar" aria-label="Dashboard navigation" data-sidebar>
+    <div class="sidebar-top">
+      <a class="brand brand-light" href="{% url 'clinic:dashboard' %}">{% include "components/brand.html" %}</a>
+      <button class="btn btn-icon sidebar-close" type="button" data-sidebar-close aria-label="Close menu">{% icon 'x' 20 %}</button>
+    </div>
+    {% with name=request.resolver_match.url_name %}
+    <nav class="sidebar-nav">
+      <a class="nav-link{% if name == 'dashboard' %} is-active{% endif %}" href="{% url 'clinic:dashboard' %}"{% if name == 'dashboard' %} aria-current="page"{% endif %}>{% icon 'grid' 18 %}<span>Overview</span></a>
+      <a class="nav-link{% if name == 'calendar' %} is-active{% endif %}" href="{% url 'clinic:calendar' %}"{% if name == 'calendar' %} aria-current="page"{% endif %}>{% icon 'calendar' 18 %}<span>Calendar</span></a>
+      <a class="nav-link{% if 'appointment' in name %} is-active{% endif %}" href="{% url 'clinic:appointment_list' %}">{% icon 'clipboard' 18 %}<span>Appointments</span>{% if pending_count %}<span class="nav-badge" title="{{ pending_count }} awaiting confirmation">{{ pending_count }}</span>{% endif %}</a>
+      <a class="nav-link{% if 'patient' in name %} is-active{% endif %}" href="{% url 'clinic:patient_list' %}">{% icon 'users' 18 %}<span>Patients</span></a>
+      <p class="nav-section">Clinic</p>
+      <a class="nav-link{% if 'dentist' in name %} is-active{% endif %}" href="{% url 'clinic:dentist_list' %}">{% icon 'stethoscope' 18 %}<span>Team</span></a>
+      <a class="nav-link{% if 'service' in name %} is-active{% endif %}" href="{% url 'clinic:service_list' %}">{% icon 'tooth' 18 %}<span>Treatments</span></a>
+      <a class="nav-link" href="{% url 'clinic:home' %}" target="_blank" rel="noopener">{% icon 'external' 18 %}<span>Public website</span></a>
+    </nav>
+    {% endwith %}
+    <div class="sidebar-bottom">
+      {% if DEMO_MODE %}
+      <form method="post" action="{% url 'clinic:demo_reset' %}" data-confirm="All patients and appointments are replaced with fresh demo data. Your changes will be lost." data-confirm-title="Reset the demo data?" data-confirm-ok="Reset data">
+        {% csrf_token %}
+        <button class="nav-link nav-button" type="submit">{% icon 'refresh' 18 %}<span>Reset demo data</span></button>
+      </form>
+      {% endif %}
+      <div class="user-card">
+        <span class="avatar avatar-sm {{ user.username|avatar_tone }}">{% if user.first_name %}{{ user.first_name|first }}{{ user.last_name|first }}{% else %}{{ user.username|first|upper }}{% endif %}</span>
+        <div class="user-meta">
+          <strong>{{ user.get_full_name|default:user.username }}</strong>
+          <span>{% if user.is_superuser %}Administrator{% else %}Front desk{% endif %}</span>
+        </div>
+        <form method="post" action="{% url 'clinic:logout' %}">
+          {% csrf_token %}
+          <button class="btn btn-icon btn-icon-light" type="submit" aria-label="Sign out" title="Sign out">{% icon 'log-out' 18 %}</button>
+        </form>
+      </div>
+    </div>
+  </aside>
+  <div class="sidebar-backdrop" data-sidebar-close></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="btn btn-icon menu-btn" type="button" data-sidebar-open aria-label="Open menu" aria-controls="sidebar">{% icon 'menu' 20 %}</button>
+      <form class="global-search" action="{% url 'clinic:patient_list' %}" role="search">
+        {% icon 'search' 16 %}
+        <input type="search" name="q" placeholder="Search patients by name, phone or e-mail" aria-label="Search patients" data-hotkey="/" autocomplete="off">
+        <kbd aria-hidden="true">/</kbd>
+      </form>
+      <div class="topbar-actions">
+        <a class="btn btn-secondary btn-sm hide-sm" href="{% url 'clinic:patient_create' %}">{% icon 'user-plus' 16 %} New patient</a>
+        <a class="btn btn-primary btn-sm" href="{% url 'clinic:appointment_create' %}">{% icon 'plus' 16 %}<span class="hide-xs"> New appointment</span></a>
+      </div>
+    </header>
+    {% if DEMO_MODE and EPHEMERAL_DEMO_DB %}
+      <div class="demo-note">{% icon 'info' 15 %} Demo mode: your changes are kept for a while, then the demo data refreshes automatically.</div>
+    {% endif %}
+    <main id="main" class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}

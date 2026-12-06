@@ -1,0 +1,47 @@
+{% load clinic_tags %}{% if appointments %}
+<div class="table-wrap">
+  <table class="table table-hover">
+    <thead>
+      <tr>
+        <th scope="col">When</th>
+        <th scope="col">Patient</th>
+        <th scope="col" class="hide-md">Treatment</th>
+        <th scope="col">Status</th>
+        <th scope="col"><span class="sr-only">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for appt in appointments %}
+      <tr data-appointment>
+        <td>
+          <a class="cell-link" href="{% url 'clinic:appointment_detail' appt.pk %}">
+            <strong>{% if appt.is_today %}Today{% else %}{{ appt.date|date:"D j M" }}{% endif %}</strong>
+            <span class="muted">{{ appt.start_time|time:"g:i A" }} – {{ appt.end_time|time:"g:i A" }}</span>
+          </a>
+        </td>
+        <td>
+          <a class="person" href="{{ appt.patient.get_absolute_url }}">
+            <span class="avatar avatar-sm {{ appt.patient.full_name|avatar_tone }}">{{ appt.patient.initials }}</span>
+            <span class="person-text"><strong>{{ appt.patient.full_name }}</strong><span>{{ appt.reference }}{% if appt.channel == "online" %} · Online{% endif %}</span></span>
+          </a>
+        </td>
+        <td class="hide-md cell-stack"><span>{{ appt.service.name }}</span><span class="muted"><span class="dentist-dot" style="--av: {{ appt.dentist.color }}"></span>{{ appt.dentist.full_name }}</span></td>
+        <td>{% include "components/status_badge.html" with appointment=appt %}</td>
+        <td class="cell-actions">
+          {% include "dashboard/appointments/_quick_actions.html" with appointment=appt compact=True %}
+          <a class="btn btn-icon btn-icon-sm" href="{% url 'clinic:appointment_update' appt.pk %}" title="Edit" aria-label="Edit appointment {{ appt.reference }}">{% icon 'pencil' 16 %}</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "components/pagination.html" %}
+{% else %}
+<div class="empty-state">
+  <span class="empty-icon">{% icon 'calendar' 24 %}</span>
+  <h3>No appointments here</h3>
+  <p>Try another tab or clear the filters.</p>
+  <a class="btn btn-primary btn-sm" href="{% url 'clinic:appointment_create' %}">{% icon 'plus' 16 %} New appointment</a>
+</div>
+{% endif %}

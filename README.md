@@ -1,0 +1,137 @@
+# Ivory & Oak Dental
+
+A dental clinic website and front-desk system built with Django. Patients book online against live availability. Staff manage patients, appointments and the day's calendar from a dashboard.
+
+Ivory & Oak is a fictional clinic. All names, phone numbers and e-mail addresses in the demo data are made up.
+
+![Home page](docs/screenshots/01-home.png)
+
+## Features
+
+### Public website
+- Home, treatments with prices, and team pages.
+- A four-step booking wizard: treatment, dentist (or "no preference"), date and time, then contact details.
+- Live free times that respect opening hours, the lunch break, each dentist's working days, and existing bookings.
+- A booking confirmation page with an "Add to calendar" `.ics` download.
+- "Manage my booking": patients find a booking with its reference and e-mail, and can cancel up to 2 hours before.
+- Spam protection with a honeypot field. Each slot is re-checked inside a database transaction, so two patients cannot book the same time.
+
+### Staff dashboard
+- **Overview:** today's schedule, online requests waiting for confirmation, active patients and this month's revenue. Confirm, check in and complete visits in one click.
+- **Patients (customers):** add, edit, search as you type, filter, sort and export to CSV. "Remove" archives a patient and cancels their upcoming visits; it can be undone. "Delete" removes the patient and their history permanently.
+- **Appointments:** create, edit, reschedule and delete. The form shows the dentist's free times and blocks double bookings. Statuses run from pending to confirmed, checked in and completed, plus cancelled and no-show.
+- **Calendar:** day view with one column per dentist, and a week view. Click an empty time to book it.
+- **Team and treatments:** working days and hours per dentist, which treatments they offer, durations and prices.
+- **Demo mode:** one-click demo login and a "Reset demo data" button.
+
+### Under the hood
+- Django 5.2 LTS, server-rendered templates, and plain JavaScript with no build step.
+- Hand-written CSS that works from small phones to wide desktops.
+- 93 automated tests covering scheduling, booking, the dashboard and the demo data.
+
+## Run it locally
+
+You need Python 3.12 or newer.
+
+Windows (PowerShell):
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe manage.py migrate
+.venv\Scripts\python.exe manage.py seed_demo
+.venv\Scripts\python.exe manage.py runserver
+```
+
+macOS or Linux:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python manage.py migrate
+.venv/bin/python manage.py seed_demo
+.venv/bin/python manage.py runserver
+```
+
+Open http://127.0.0.1:8000. For the staff side, open http://127.0.0.1:8000/accounts/login/ and choose **Continue as demo receptionist**, or sign in as `demo` with password `demo12345`.
+
+`seed_demo` replaces all clinic data with 13 treatments, 4 dentists, 220 patients and about 700 appointments around today's date.
+
+Run the tests:
+
+```bash
+python manage.py test
+```
+
+## Deploy to Vercel
+
+Vercel detects Django from `manage.py` and serves the app through `config/wsgi.py`. It also runs `collectstatic` during the build and serves `/static/` from its CDN. You do not need a build command.
+
+1. Push this folder to a GitHub repository.
+2. In Vercel, choose **Add New > Project** and import the repository. The framework preset is detected as Django.
+3. Under **Environment Variables**, add `DJANGO_SECRET_KEY` with a long random string. To make one:
+   ```bash
+   python -c "import secrets; print(secrets.token_urlsafe(50))"
+   ```
+4. Choose **Deploy**.
+
+Or use the Vercel CLI from this folder: `vercel` for a preview deployment, then `vercel --prod`.
+
+### Database
+
+Without a database URL, each Vercel function instance creates its own SQLite database in `/tmp` when it starts, then migrates it and loads the demo data. This needs no setup, but changes are lost when the instance stops and are not shared between instances. That suits a portfolio demo.
+
+For data that persists, add a Postgres database, for example Neon from the Vercel Marketplace, and redeploy. The app reads `DATABASE_URL`, or `POSTGRES_URL` as set by the integration. On first boot it applies migrations and seeds the empty database.
+
+### Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DJANGO_SECRET_KEY` | Yes | Signs sessions and CSRF tokens. |
+| `DATABASE_URL` or `POSTGRES_URL` | No | Postgres connection URL. Without it, the throwaway SQLite database above is used. |
+| `CLINIC_TIMEZONE` | No | Clinic time zone for opening hours. Default `Asia/Singapore`. |
+| `CLINIC_CURRENCY` | No | Currency symbol. Default `$`. |
+| `DEMO_MODE` | No | `1` (default) shows the demo banner, demo login and reset button. Set `0` for a real clinic. |
+| `CRON_SECRET` | No | Turns on the nightly demo reset (see below). Use at least 16 random characters. |
+| `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_PASSWORD`, `DJANGO_SUPERUSER_EMAIL` | No | Creates a Django admin account for `/admin/` on first boot. |
+| `DJANGO_ALLOWED_HOSTS` | No | Extra host names, comma-separated, for a custom domain. `*.vercel.app` already works. |
+| `SEED_DEMO_DATA` | No | Set `0` to start with an empty database instead of demo data. |
+
+`.env.example` lists the same variables.
+
+### Nightly demo reset
+
+`vercel.json` schedules a daily call to `/cron/reset-demo/` at 19:00 UTC (3:00 AM in Singapore). Vercel sends `CRON_SECRET` as a bearer token, and the app reloads the demo data. Without `CRON_SECRET` the endpoint refuses the call, so nothing changes. The reset is most useful with Postgres, because the SQLite demo already starts fresh with each new instance.
+
+## Project structure
+
+```
+config/            settings, URLs, WSGI entry point (Vercel)
+clinic/
+  models.py        Service, Dentist, Patient, Appointment
+  scheduling.py    opening hours, free slots, overlap checks, calendar layout
+  forms.py         staff forms and the public booking form
+  views/public.py  website, booking wizard, manage booking, .ics
+  views/dashboard.py  staff dashboard, JSON endpoints, demo and cron
+  demo.py          demo data generator (seed_demo)
+  bootstrap.py     migrate and seed on cold start
+  tests/           automated tests
+templates/         public/, dashboard/, registration/
+static/            css/app.css, js/app.js, img/
+docs/              screenshots and portfolio notes
+```
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![Booking](docs/screenshots/03-booking.png) | ![Dashboard](docs/screenshots/06-dashboard.png) |
+| ![Calendar](docs/screenshots/10-calendar-day.png) | ![Patient](docs/screenshots/08-patient-detail.png) |
+| ![Patients](docs/screenshots/07-patients.png) | ![New appointment](docs/screenshots/12-new-appointment.png) |
+
+More, including mobile views, are in [docs/screenshots](docs/screenshots).
+
+## Notes
+
+- The site sends no e-mails or text messages. Confirmations are shown on screen and as a calendar file.
+- This is a portfolio project, not medical software. Do not store real patient data in the demo.

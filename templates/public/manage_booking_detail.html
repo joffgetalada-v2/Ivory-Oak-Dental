@@ -1,0 +1,42 @@
+{% extends "public/base.html" %}{% load clinic_tags %}
+{% block title %}Booking {{ appointment.reference }} · {{ CLINIC.name }}{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="container narrow-sm">
+    <a class="back-link" href="{% url 'clinic:manage_booking' %}">{% icon 'arrow-left' 15 %} Find another booking</a>
+    <div class="card card-pad">
+      <div class="spread">
+        <div>
+          <p class="eyebrow">Booking {{ appointment.reference }}</p>
+          <h1 class="display-xs">{{ appointment.service.name }}</h1>
+        </div>
+        {% include "components/status_badge.html" %}
+      </div>
+      <dl class="detail-list">
+        <div><dt>Patient</dt><dd>{{ appointment.patient.full_name }}</dd></div>
+        <div><dt>Dentist</dt><dd>{{ appointment.dentist.full_name }}</dd></div>
+        <div><dt>Date</dt><dd>{{ appointment.date|date:"l, j F Y" }}</dd></div>
+        <div><dt>Time</dt><dd>{{ appointment.start_time|time:"g:i A" }} – {{ appointment.end_time|time:"g:i A" }}</dd></div>
+        <div><dt>Where</dt><dd>{{ CLINIC.address_line1 }}, {{ CLINIC.address_line2 }}</dd></div>
+      </dl>
+      {% if appointment.status != "cancelled" %}
+        <div class="cluster">
+          <a class="btn btn-secondary" href="{% url 'clinic:booking_ics' appointment.reference %}">{% icon 'calendar-plus' 16 %} Add to calendar</a>
+          {% if appointment.can_cancel_online %}
+          <form method="post" data-confirm="Your time will be released for other patients." data-confirm-title="Cancel this appointment?" data-confirm-ok="Yes, cancel it">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="cancel">
+            <button class="btn btn-danger-soft" type="submit">{% icon 'x-circle' 16 %} Cancel appointment</button>
+          </form>
+          {% endif %}
+        </div>
+        {% if not appointment.can_cancel_online and not appointment.is_past %}
+          <p class="muted small">Need to change this appointment? Call us on <a href="tel:{{ CLINIC.phone|cut:' '|cut:'('|cut:')'|cut:'-' }}">{{ CLINIC.phone }}</a>.</p>
+        {% endif %}
+      {% else %}
+        <div class="alert alert-info">{% icon 'info' 18 %}<div>This appointment was cancelled. <a href="{% url 'clinic:book' %}?service={{ appointment.service.slug }}">Book a new time</a>.</div></div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

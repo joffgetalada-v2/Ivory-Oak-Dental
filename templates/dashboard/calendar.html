@@ -1,0 +1,89 @@
+{% extends "dashboard/base.html" %}{% load clinic_tags %}
+{% block page_title %}Calendar{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Calendar</h1>
+    <p class="page-sub">{{ event_count }} appointment{{ event_count|pluralize }} · click an empty time to book it.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="{% url 'clinic:appointment_create' %}?date={{ day|date:'Y-m-d' }}">{% icon 'plus' 16 %} New appointment</a>
+  </div>
+</div>
+
+<section class="card cal-card">
+  <div class="cal-toolbar">
+    <div class="cluster">
+      <div class="segmented segmented-links" role="group" aria-label="Calendar view">
+        <a class="seg-link{% if view == 'day' %} is-active{% endif %}" href="?view=day&amp;date={{ day|date:'Y-m-d' }}"{% if view == 'day' %} aria-current="true"{% endif %}>Day</a>
+        <a class="seg-link{% if view == 'week' %} is-active{% endif %}" href="?view=week&amp;date={{ day|date:'Y-m-d' }}{% if dentist_filter %}&amp;dentist={{ dentist_filter }}{% endif %}"{% if view == 'week' %} aria-current="true"{% endif %}>Week</a>
+      </div>
+      <div class="cluster cluster-tight">
+        <a class="btn btn-icon btn-icon-bordered" href="?view={{ view }}&amp;date={{ prev_day|date:'Y-m-d' }}{% if dentist_filter %}&amp;dentist={{ dentist_filter }}{% endif %}" aria-label="Previous {{ view }}">{% icon 'chevron-left' 18 %}</a>
+        <a class="btn btn-secondary btn-sm" href="?view={{ view }}&amp;date={{ today|date:'Y-m-d' }}{% if dentist_filter %}&amp;dentist={{ dentist_filter }}{% endif %}">Today</a>
+        <a class="btn btn-icon btn-icon-bordered" href="?view={{ view }}&amp;date={{ next_day|date:'Y-m-d' }}{% if dentist_filter %}&amp;dentist={{ dentist_filter }}{% endif %}" aria-label="Next {{ view }}">{% icon 'chevron-right' 18 %}</a>
+      </div>
+      <h2 class="cal-label">{{ label }}</h2>
+    </div>
+    {% if view == "week" %}
+    <form method="get" class="cluster cluster-tight" data-autosubmit>
+      <input type="hidden" name="view" value="week">
+      <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
+      <label class="select-inline">
+        <span class="sr-only">Dentist</span>
+        <select name="dentist">
+          <option value="">All dentists</option>
+          {% for d in dentists %}<option value="{{ d.pk }}" {% if dentist_filter == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.full_name }}</option>{% endfor %}
+        </select>
+      </label>
+      <noscript><button class="btn btn-secondary btn-sm">Filter</button></noscript>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="cal-legend">
+    {% for d in dentists %}<span class="legend-item"><span class="legend-swatch" style="--av: {{ d.color }}"></span>{{ d.full_name }}</span>{% endfor %}
+    <span class="legend-item legend-status"><span class="legend-swatch legend-pending"></span>Pending</span>
+    <span class="legend-item legend-status"><span class="legend-swatch legend-done"></span>Completed</span>
+  </div>
+
+  <div class="cal-scroll">
+    <div class="cal{% if view == 'day' %} cal-day{% endif %}" style="--cols: {{ columns|length }}; --grid-h: {{ grid_height|floatformat:0 }}px">
+      <div class="cal-head">
+        <div class="cal-corner" aria-hidden="true"></div>
+        {% for col in columns %}
+        <div class="cal-col-head{% if col.is_today %} is-today{% endif %}{% if col.off %} is-off{% endif %}">
+          {% if view == "day" %}
+            <span class="avatar avatar-xs" style="--av: {{ col.color }}" aria-hidden="true">{{ col.initials }}</span>
+            <span class="cal-col-text"><strong>{{ col.title }}</strong><span>{% if col.off %}Not working{% else %}{{ col.subtitle }}{% endif %}</span></span>
+          {% else %}
+            <a class="cal-col-text" href="?view=day&amp;date={{ col.date|date:'Y-m-d' }}"><strong>{{ col.title }}</strong><span>{% if col.off %}Closed{% else %}{{ col.subtitle }}{% endif %}</span></a>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="cal-body">
+        <div class="cal-gutter" aria-hidden="true">
+          {% for h in hours %}<span style="top: {{ h.top }}%">{{ h.label }}</span>{% endfor %}
+        </div>
+        {% for col in columns %}
+        <div class="cal-col{% if col.off %} is-off{% endif %}{% if col.is_today %} is-today{% endif %}" data-cal-col data-date="{{ col.date|date:'Y-m-d' }}"{% if col.dentist_id %} data-dentist="{{ col.dentist_id }}"{% endif %} data-start="{{ start_min }}" data-end="{{ end_min }}" data-create-url="{% url 'clinic:appointment_create' %}">
+          {% for h in hours %}<span class="cal-line" style="top: {{ h.top }}%" aria-hidden="true"></span>{% endfor %}
+          {% for b in col.blocks %}<span class="cal-off" style="top: {{ b.top }}%; height: {{ b.height }}%" aria-hidden="true"></span>{% endfor %}
+          {% if col.now is not None %}<span class="cal-now" style="top: {{ col.now }}%" aria-hidden="true"></span>{% endif %}
+          {% for ev in col.events %}
+          <a class="cal-event status-{{ ev.appt.status }}{% if ev.compact %} is-compact{% endif %}" href="{% url 'clinic:appointment_detail' ev.appt.pk %}"
+             style="top: {{ ev.top }}%; height: {{ ev.height }}%; left: {{ ev.left }}%; width: {{ ev.width }}%; --av: {{ ev.appt.dentist.color }}"
+             title="{{ ev.appt.start_time|time:'g:i A' }}–{{ ev.appt.end_time|time:'g:i A' }} · {{ ev.appt.patient.full_name }} · {{ ev.appt.service.name }} · {{ ev.appt.dentist.full_name }} · {{ ev.appt.get_status_display }}">
+            <span class="cal-event-time">{{ ev.appt.start_time|time:"g:i" }}</span>
+            <span class="cal-event-name">{{ ev.appt.patient.full_name }}</span>
+            <span class="cal-event-meta">{{ ev.appt.service.name }}</span>
+          </a>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

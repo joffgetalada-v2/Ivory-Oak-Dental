@@ -1,0 +1,182 @@
+{% extends "public/base.html" %}{% load clinic_tags %}
+{% block content %}
+<section class="hero">
+  <div class="container hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow">{% icon 'map-pin' 14 %} {{ CLINIC.address_line2 }} · Open six days a week</p>
+      <h1 class="display">Calm, modern dentistry for <em>every</em> smile.</h1>
+      <p class="lead">From first check-ups to complete smile makeovers, our team takes the time to listen, explain and look after you. See live availability and book in about a minute.</p>
+      <div class="cluster hero-actions">
+        <a class="btn btn-primary btn-lg" href="{% url 'clinic:book' %}">{% icon 'calendar-plus' 18 %} Book an appointment</a>
+        <a class="btn btn-secondary btn-lg" href="{% url 'clinic:services' %}">Treatments &amp; prices</a>
+      </div>
+      <ul class="hero-points">
+        <li>{% icon 'zap' 16 %} Same-day emergency care</li>
+        <li>{% icon 'shield-check' 16 %} Most insurance plans welcome</li>
+        <li>{% icon 'heart' 16 %} Kids &amp; nervous patients</li>
+      </ul>
+    </div>
+
+    <div class="hero-visual">
+      <div class="hero-arch" aria-hidden="true"></div>
+      {% if hero_service %}
+      <div class="hero-card">
+        <div class="hero-card-head">
+          <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>Live availability</span>
+          <span class="muted small">{{ hero_service.duration_minutes|duration }}</span>
+        </div>
+        <p class="hero-card-kicker">{{ hero_service.name }}</p>
+        {% if openings %}
+          <p class="hero-card-title">Next openings {% if opening_day == today %}today{% else %}{{ opening_day|date:"l, j F" }}{% endif %}</p>
+          <div class="hero-slots">
+            {% for slot in openings %}
+              <a class="slot" href="{% url 'clinic:book' %}?service={{ hero_service.slug }}&amp;date={{ opening_day|date:'Y-m-d' }}&amp;time={{ slot.time }}">{{ slot.label }}</a>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="hero-card-title">Call us for the next opening</p>
+        {% endif %}
+        <div class="hero-card-foot">
+          <div class="avatar-stack" aria-hidden="true">
+            {% for dentist in dentists|slice:":4" %}<span class="avatar avatar-sm" style="--av: {{ dentist.color }}">{{ dentist.initials }}</span>{% endfor %}
+          </div>
+          <a class="link-arrow" href="{% url 'clinic:book' %}">More times {% icon 'arrow-right' 15 %}</a>
+        </div>
+      </div>
+      {% endif %}
+      <div class="float-card float-card-a" aria-hidden="true">
+        <span class="float-icon">{% icon 'calendar-check' 18 %}</span>
+        <div><strong>Booking confirmed</strong><span>Reminder sent the day before</span></div>
+      </div>
+      <div class="float-card float-card-b" aria-hidden="true">
+        <span class="float-icon float-icon-oak">{% icon 'sparkles' 18 %}</span>
+        <div><strong>Unhurried visits</strong><span>Time to ask every question</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="treatments">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Treatments</p>
+        <h2 class="section-title">Everything your smile needs, under one roof</h2>
+      </div>
+      <a class="link-arrow" href="{% url 'clinic:services' %}">All {{ service_count }} treatments {% icon 'arrow-right' 15 %}</a>
+    </div>
+    <div class="grid grid-3">
+      {% for service in services %}
+      <article class="service-card">
+        <span class="service-icon">{% icon service.icon 22 %}</span>
+        <h3>{{ service.name }}</h3>
+        <p>{{ service.summary }}</p>
+        <div class="service-meta">
+          <span>{% icon 'clock' 15 %} {{ service.duration_minutes|duration }}</span>
+          <span class="price">{{ service|price_label }}</span>
+        </div>
+        <a class="stretched-link" href="{% url 'clinic:book' %}?service={{ service.slug }}" aria-label="Book {{ service.name }}"></a>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section section-tint">
+  <div class="container features">
+    <div class="features-intro">
+      <p class="eyebrow">Why Ivory &amp; Oak</p>
+      <h2 class="section-title">Dental care that feels different</h2>
+      <p class="muted">We built our studio around one idea: nobody should feel rushed or nervous at the dentist. Longer appointments, honest advice and modern technology make that possible.</p>
+      <a class="btn btn-secondary" href="{% url 'clinic:team' %}">Meet the team</a>
+    </div>
+    <div class="features-grid">
+      {% for icon_name, title, text in features %}
+      <div class="feature">
+        <span class="feature-icon">{% icon icon_name 20 %}</span>
+        <h3>{{ title }}</h3>
+        <p>{{ text }}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section" id="team">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">Our dentists</p>
+        <h2 class="section-title">Experienced, gentle and genuinely kind</h2>
+      </div>
+      <a class="link-arrow" href="{% url 'clinic:team' %}">Full profiles {% icon 'arrow-right' 15 %}</a>
+    </div>
+    <div class="grid grid-4">
+      {% for dentist in dentists %}
+      <article class="team-card">
+        <span class="avatar avatar-xl" style="--av: {{ dentist.color }}">{{ dentist.initials }}</span>
+        <h3>{{ dentist.full_name }}</h3>
+        <p class="team-role">{{ dentist.title }}</p>
+        <p class="team-days">{% icon 'calendar' 14 %} {{ dentist.working_days_display }}</p>
+        <a class="btn btn-soft btn-sm" href="{% url 'clinic:book' %}?dentist={{ dentist.pk }}">Book with {{ dentist.first_name }}</a>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section section-tint">
+  <div class="container">
+    <div class="section-head section-head-center">
+      <p class="eyebrow">Kind words</p>
+      <h2 class="section-title">What patients tell us</h2>
+    </div>
+    <div class="grid grid-3">
+      {% for t in testimonials %}
+      <figure class="quote-card">
+        <div class="stars" aria-label="5 out of 5">{% icon 'star' 15 %}{% icon 'star' 15 %}{% icon 'star' 15 %}{% icon 'star' 15 %}{% icon 'star' 15 %}</div>
+        <blockquote>“{{ t.quote }}”</blockquote>
+        <figcaption><strong>{{ t.name }}</strong><span>{{ t.detail }}</span></figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+    <p class="tiny muted center">Sample reviews for this fictional demo clinic.</p>
+  </div>
+</section>
+
+<section class="section" id="visit">
+  <div class="container visit">
+    <div class="visit-info">
+      <p class="eyebrow">Visit us</p>
+      <h2 class="section-title">Find the studio</h2>
+      <ul class="visit-list">
+        <li>{% icon 'map-pin' 18 %}<div><strong>{{ CLINIC.address_line1 }}</strong><span>{{ CLINIC.address_line2 }} · Free parking behind the building</span></div></li>
+        <li>{% icon 'phone' 18 %}<div><strong>{{ CLINIC.phone }}</strong><span>Lines open during clinic hours</span></div></li>
+        <li>{% icon 'mail' 18 %}<div><strong>{{ CLINIC.email }}</strong><span>We reply within one working day</span></div></li>
+      </ul>
+      <table class="hours">
+        <caption class="sr-only">Opening hours</caption>
+        {% for days, hours in CLINIC.hours %}<tr><th scope="row">{{ days }}</th><td>{{ hours }}</td></tr>{% endfor %}
+      </table>
+    </div>
+    <div class="map-art" role="img" aria-label="Illustrated map of the Harbor District">
+      <div class="map-road map-road-1"></div>
+      <div class="map-road map-road-2"></div>
+      <div class="map-road map-road-3"></div>
+      <div class="map-park"></div>
+      <div class="map-water"></div>
+      <div class="map-pin">{% icon 'tooth' 20 %}<span>Ivory &amp; Oak</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="cta-band">
+  <div class="container cta-inner">
+    <div>
+      <h2>Ready when you are.</h2>
+      <p>Pick a time that suits you. It takes about a minute, and you can cancel online for free.</p>
+    </div>
+    <a class="btn btn-oak btn-lg" href="{% url 'clinic:book' %}">{% icon 'calendar-plus' 18 %} Book an appointment</a>
+  </div>
+</section>
+{% endblock %}

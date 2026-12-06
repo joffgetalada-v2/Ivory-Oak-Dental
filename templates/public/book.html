@@ -1,0 +1,170 @@
+{% extends "public/base.html" %}{% load clinic_tags %}
+{% block title %}Book an appointment · {{ CLINIC.name }}{% endblock %}
+{% block content %}
+<section class="page-hero page-hero-compact">
+  <div class="container">
+    <p class="eyebrow">Online booking</p>
+    <h1 class="display-sm">Book your visit</h1>
+    <p class="lead">Choose a treatment, pick a time that suits you and you're done. No account needed.</p>
+  </div>
+</section>
+
+<div class="container booking-layout">
+  <form method="post" class="booking-form" id="booking-form" data-booking data-slots-url="{% url 'clinic:booking_slots' %}">
+    {% csrf_token %}
+    <noscript><div class="alert alert-info">Turn on JavaScript to see live appointment times, or call us on {{ CLINIC.phone }}.</div></noscript>
+    {% if form.non_field_errors %}
+      <div class="alert alert-danger" role="alert">{% icon 'alert' 18 %}<div>{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div></div>
+    {% endif %}
+
+    <section class="booking-step" data-step="service" aria-labelledby="step-service-title">
+      <header class="step-head">
+        <span class="step-num" aria-hidden="true"><span>1</span>{% icon 'check' 14 %}</span>
+        <div class="step-titles">
+          <h2 id="step-service-title">Choose a treatment</h2>
+          <p class="step-summary" data-step-summary></p>
+        </div>
+        <button type="button" class="link-btn" data-step-edit>Change</button>
+      </header>
+      <div class="step-body">
+        {% for category, items in categories.items %}
+        <fieldset class="option-group">
+          <legend>{{ category }}</legend>
+          <div class="option-grid">
+            {% for service in items %}
+            <label class="option-card">
+              <input type="radio" name="service" value="{{ service.pk }}" required
+                     {% if selected.service == service.pk|stringformat:"s" %}checked{% endif %}
+                     data-label="{{ service.name }}" data-meta="{{ service.duration_minutes|duration }} · {{ service|price_label }}" data-price="{{ service|price_label }}">
+              <span class="option-icon">{% icon service.icon 20 %}</span>
+              <span class="option-text">
+                <span class="option-title">{{ service.name }}</span>
+                <span class="option-meta">{{ service.duration_minutes|duration }} · {{ service|price_label }}</span>
+              </span>
+              <span class="option-check" aria-hidden="true">{% icon 'check' 14 %}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        {% endfor %}
+        {% for e in form.service.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+      </div>
+    </section>
+
+    <section class="booking-step" data-step="dentist" aria-labelledby="step-dentist-title">
+      <header class="step-head">
+        <span class="step-num" aria-hidden="true"><span>2</span>{% icon 'check' 14 %}</span>
+        <div class="step-titles">
+          <h2 id="step-dentist-title">Choose your dentist</h2>
+          <p class="step-summary" data-step-summary></p>
+        </div>
+        <button type="button" class="link-btn" data-step-edit>Change</button>
+      </header>
+      <div class="step-body">
+        <div class="option-grid">
+          <label class="option-card">
+            <input type="radio" name="dentist" value="any" {% if selected.dentist == "" or selected.dentist == "any" %}checked{% endif %} data-label="No preference">
+            <span class="option-icon option-icon-any">{% icon 'users' 20 %}</span>
+            <span class="option-text">
+              <span class="option-title">No preference</span>
+              <span class="option-meta">See every available time</span>
+            </span>
+            <span class="option-check" aria-hidden="true">{% icon 'check' 14 %}</span>
+          </label>
+          {% for dentist in dentists %}
+          <label class="option-card" data-dentist-option data-services="{% for s in dentist.services.all %}{{ s.pk }}{% if not forloop.last %},{% endif %}{% endfor %}">
+            <input type="radio" name="dentist" value="{{ dentist.pk }}" {% if selected.dentist == dentist.pk|stringformat:"s" %}checked{% endif %} data-label="{{ dentist.full_name }}">
+            <span class="avatar" style="--av: {{ dentist.color }}">{{ dentist.initials }}</span>
+            <span class="option-text">
+              <span class="option-title">{{ dentist.full_name }}</span>
+              <span class="option-meta">{{ dentist.title }} · {{ dentist.working_days_display }}</span>
+            </span>
+            <span class="option-check" aria-hidden="true">{% icon 'check' 14 %}</span>
+          </label>
+          {% endfor %}
+        </div>
+        <p class="field-help" data-dentist-hint hidden>Only dentists who offer this treatment are shown.</p>
+        {% for e in form.dentist.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+      </div>
+    </section>
+
+    <section class="booking-step" data-step="time" aria-labelledby="step-time-title">
+      <header class="step-head">
+        <span class="step-num" aria-hidden="true"><span>3</span>{% icon 'check' 14 %}</span>
+        <div class="step-titles">
+          <h2 id="step-time-title">Pick a date &amp; time</h2>
+          <p class="step-summary" data-step-summary></p>
+        </div>
+        <button type="button" class="link-btn" data-step-edit>Change</button>
+      </header>
+      <div class="step-body">
+        <div class="date-strip-wrap">
+          <button type="button" class="btn btn-icon strip-nav" data-strip-prev aria-label="Earlier dates">{% icon 'chevron-left' 18 %}</button>
+          <div class="date-strip" role="radiogroup" aria-label="Appointment date" data-date-strip>
+            {% for d in days %}
+            <label class="date-chip{% if not d.open %} is-closed{% endif %}">
+              <input type="radio" name="date" value="{{ d.date|date:'Y-m-d' }}" {% if not d.open %}disabled{% endif %}
+                     {% if selected.date == d.date|date:'Y-m-d' %}checked{% endif %}
+                     data-label="{{ d.date|date:'l, j F' }}">
+              <span class="date-dow">{% if d.is_today %}Today{% else %}{{ d.date|date:"D" }}{% endif %}</span>
+              <span class="date-day">{{ d.date|date:"j" }}</span>
+              <span class="date-mon">{% if d.open %}{{ d.date|date:"M" }}{% else %}Closed{% endif %}</span>
+            </label>
+            {% endfor %}
+          </div>
+          <button type="button" class="btn btn-icon strip-nav" data-strip-next aria-label="Later dates">{% icon 'chevron-right' 18 %}</button>
+        </div>
+        <div class="slots" data-slots aria-live="polite">
+          <p class="slots-empty">Choose a treatment to see available times.</p>
+        </div>
+        <input type="hidden" name="time" value="{{ selected.time|slice:':5' }}" data-time-input>
+        {% for e in form.date.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+        {% for e in form.time.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+      </div>
+    </section>
+
+    <section class="booking-step" data-step="details" aria-labelledby="step-details-title">
+      <header class="step-head">
+        <span class="step-num" aria-hidden="true"><span>4</span>{% icon 'check' 14 %}</span>
+        <div class="step-titles">
+          <h2 id="step-details-title">Your details</h2>
+          <p class="step-summary" data-step-summary></p>
+        </div>
+      </header>
+      <div class="step-body">
+        <div class="form-grid">
+          {% include "components/field.html" with field=form.first_name %}
+          {% include "components/field.html" with field=form.last_name %}
+          {% include "components/field.html" with field=form.email %}
+          {% include "components/field.html" with field=form.phone %}
+          {% include "components/field.html" with field=form.date_of_birth %}
+          {% include "components/field.html" with field=form.notes span="full" %}
+          <div class="field span-full{% if form.consent.errors %} has-error{% endif %}">
+            <label class="check check-row">{{ form.consent }}<span>I agree that {{ CLINIC.short_name }} may contact me about this appointment.</span></label>
+            {% for e in form.consent.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+          </div>
+        </div>
+        <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block booking-submit">{% icon 'calendar-check' 18 %} Confirm booking</button>
+        <p class="tiny muted center">Demo site: no e-mails or texts are sent.</p>
+      </div>
+    </section>
+  </form>
+
+  <aside class="summary-card" aria-label="Booking summary">
+    <h2 class="summary-title">Your appointment</h2>
+    <dl class="summary-list">
+      <div><dt>{% icon 'tooth' 16 %} Treatment</dt><dd data-sum="service">Not chosen yet</dd></div>
+      <div><dt>{% icon 'user' 16 %} Dentist</dt><dd data-sum="dentist">No preference</dd></div>
+      <div><dt>{% icon 'calendar' 16 %} Date</dt><dd data-sum="date">Not chosen yet</dd></div>
+      <div><dt>{% icon 'clock' 16 %} Time</dt><dd data-sum="time">Not chosen yet</dd></div>
+    </dl>
+    <div class="summary-total"><span>Price</span><strong data-sum="price">–</strong></div>
+    <ul class="summary-notes">
+      <li>{% icon 'check' 14 %} Pay at the clinic after your visit</li>
+      <li>{% icon 'check' 14 %} Free cancellation up to 2 hours before</li>
+    </ul>
+    <a class="summary-call" href="tel:{{ CLINIC.phone|cut:' '|cut:'('|cut:')'|cut:'-' }}">{% icon 'phone' 15 %} Prefer to call? {{ CLINIC.phone }}</a>
+  </aside>
+</div>
+{% endblock %}

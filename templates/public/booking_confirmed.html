@@ -1,0 +1,42 @@
+{% extends "public/base.html" %}{% load clinic_tags %}
+{% block title %}Booking received · {{ CLINIC.name }}{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="container narrow">
+    <div class="confirm-card">
+      <span class="confirm-icon">{% icon 'check' 30 %}</span>
+      <p class="eyebrow">Booking received</p>
+      <h1 class="display-sm">You're booked in, {{ appointment.patient.first_name }}!</h1>
+      <p class="lead">We've reserved your time. Our front desk confirms new online bookings during opening hours.</p>
+
+      <div class="ref-box">
+        <span class="muted small">Booking reference</span>
+        <code data-copy-source>{{ appointment.reference }}</code>
+        <button type="button" class="btn btn-secondary btn-sm" data-copy>{% icon 'copy' 15 %} Copy</button>
+      </div>
+
+      <dl class="detail-list">
+        <div><dt>Treatment</dt><dd>{{ appointment.service.name }}</dd></div>
+        <div><dt>Dentist</dt><dd>{{ appointment.dentist.full_name }}</dd></div>
+        <div><dt>Date</dt><dd>{{ appointment.date|date:"l, j F Y" }}</dd></div>
+        <div><dt>Time</dt><dd>{{ appointment.start_time|time:"g:i A" }} – {{ appointment.end_time|time:"g:i A" }}</dd></div>
+        <div><dt>Price</dt><dd>{{ appointment.service|price_label }}</dd></div>
+        <div><dt>Status</dt><dd>{% include "components/status_badge.html" %}</dd></div>
+      </dl>
+
+      <div class="cluster center-cluster">
+        <a class="btn btn-primary" href="{% url 'clinic:booking_ics' appointment.reference %}">{% icon 'calendar-plus' 16 %} Add to calendar</a>
+        <a class="btn btn-secondary" href="{% url 'clinic:manage_booking_detail' appointment.reference %}">Manage booking</a>
+        <a class="btn btn-ghost" href="{% url 'clinic:home' %}">Back to home</a>
+      </div>
+
+      {% if DEMO_MODE %}
+      <div class="alert alert-info demo-hint">
+        {% icon 'info' 18 %}
+        <div><strong>Try the other side.</strong> <a href="{% url 'clinic:login' %}">Open the staff dashboard</a> to see this booking arrive as a pending appointment and confirm it.</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

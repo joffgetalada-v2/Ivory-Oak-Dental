@@ -1,0 +1,38 @@
+{% extends "dashboard/base.html" %}{% load clinic_tags %}
+{% block page_title %}Treatments{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Treatments</h1>
+    <p class="page-sub">Durations set the length of each booking slot. Inactive treatments are hidden from online booking.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary" href="{% url 'clinic:service_create' %}">{% icon 'plus' 16 %} Add treatment</a>
+  </div>
+</div>
+<section class="card">
+  <div class="table-wrap">
+    <table class="table table-hover">
+      <thead><tr><th>Treatment</th><th class="hide-md">Category</th><th>Duration</th><th class="num">Price</th><th class="hide-lg">Dentists</th><th>Online</th><th><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+        {% for s in services %}
+        <tr{% if not s.is_active %} class="is-archived"{% endif %}>
+          <td>
+            <div class="person">
+              <span class="service-icon service-icon-sm">{% icon s.icon 18 %}</span>
+              <span class="person-text"><strong>{{ s.name }}</strong><span>{{ s.booked_count }} booking{{ s.booked_count|pluralize }}</span></span>
+            </div>
+          </td>
+          <td class="hide-md">{{ s.get_category_display }}</td>
+          <td>{{ s.duration_minutes|duration }}</td>
+          <td class="num">{{ s|price_label }}</td>
+          <td class="hide-lg"><div class="avatar-stack">{% for d in s.dentists.all %}<span class="avatar avatar-xs" style="--av: {{ d.color }}" title="{{ d.full_name }}">{{ d.initials }}</span>{% empty %}<span class="muted small">None</span>{% endfor %}</div></td>
+          <td>{% if s.is_active %}<span class="badge tone-green"><span class="badge-dot"></span>Bookable</span>{% else %}<span class="badge tone-slate">Hidden</span>{% endif %}</td>
+          <td class="cell-actions"><a class="btn btn-icon btn-icon-sm" href="{% url 'clinic:service_update' s.pk %}" aria-label="Edit {{ s.name }}" title="Edit">{% icon 'pencil' 16 %}</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

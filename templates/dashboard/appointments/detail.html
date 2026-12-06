@@ -1,0 +1,107 @@
+{% extends "dashboard/base.html" %}{% load clinic_tags humanize %}
+{% block page_title %}Appointment {{ appointment.reference }}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'clinic:appointment_list' %}">Appointments</a>{% icon 'chevron-right' 14 %}<span>{{ appointment.reference }}</span></nav>
+
+<div class="page-head">
+  <div>
+    <p class="page-kicker">{{ appointment.reference }} · booked {{ appointment.created_at|date:"j M Y" }} via {{ appointment.get_channel_display|lower }}</p>
+    <h1 class="page-title">{{ appointment.service.name }}</h1>
+    <p class="page-sub">{{ appointment.date|date:"l, j F Y" }} · {{ appointment.start_time|time:"g:i A" }} – {{ appointment.end_time|time:"g:i A" }} ({{ appointment.duration_minutes|duration }})</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-secondary" href="{% url 'clinic:appointment_update' appointment.pk %}">{% icon 'pencil' 16 %} Edit / reschedule</a>
+  </div>
+</div>
+
+<div class="detail-grid">
+  <div class="stack-lg">
+    <section class="card card-pad status-panel" data-appointment>
+      <div class="spread">
+        <div>
+          <h2 class="card-title">Status</h2>
+          <p class="muted small">{% if appointment.status_changed_at %}Updated {{ appointment.status_changed_at|naturaltime }}{% endif %}</p>
+        </div>
+        {% include "components/status_badge.html" %}
+      </div>
+      <div class="status-steps" aria-label="Appointment progress">
+        {% for value, label in statuses %}{% if value != "cancelled" and value != "no_show" %}
+          <span class="status-step{% if appointment.status == value %} is-current{% endif %}">{{ label }}</span>
+        {% endif %}{% endfor %}
+      </div>
+      <form method="post" action="{% url 'clinic:appointment_status' appointment.pk %}" class="status-form">
+        {% csrf_token %}
+        <span class="muted small">Set status:</span>
+        <div class="cluster cluster-tight">
+          {% for value, label in statuses %}
+            <button type="submit" name="status" value="{{ value }}" class="btn btn-xs {% if appointment.status == value %}btn-primary{% else %}btn-secondary{% endif %}"{% if appointment.status == value %} aria-pressed="true"{% endif %}>{{ label }}</button>
+          {% endfor %}
+        </div>
+      </form>
+    </section>
+
+    <section class="card card-pad">
+      <h2 class="card-title">Details</h2>
+      <dl class="detail-list detail-list-2">
+        <div><dt>Dentist</dt><dd><span class="dentist-dot" style="--av: {{ appointment.dentist.color }}"></span>{{ appointment.dentist.full_name }}</dd></div>
+        <div><dt>Treatment</dt><dd>{{ appointment.service.name }}</dd></div>
+        <div><dt>Price</dt><dd>{{ appointment.price|money }}</dd></div>
+        <div><dt>Booked via</dt><dd>{{ appointment.get_channel_display }}</dd></div>
+        <div><dt>Created by</dt><dd>{% if appointment.created_by %}{{ appointment.created_by.get_full_name|default:appointment.created_by.username }}{% else %}Patient (online){% endif %}</dd></div>
+        <div><dt>Last updated</dt><dd>{{ appointment.updated_at|date:"j M Y, g:i A" }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="card card-pad">
+      <h2 class="card-title">Notes</h2>
+      <div class="notes-grid">
+        <div>
+          <h3 class="label-sm">From the patient</h3>
+          {% if appointment.reason %}<p class="prewrap">{{ appointment.reason }}</p>{% else %}<p class="muted">No notes.</p>{% endif %}
+        </div>
+        <div>
+          <h3 class="label-sm">Internal (staff only)</h3>
+          {% if appointment.internal_notes %}<p class="prewrap">{{ appointment.internal_notes }}</p>{% else %}<p class="muted">No internal notes.</p>{% endif %}
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="stack-lg">
+    <section class="card card-pad">
+      <h2 class="card-title">Patient</h2>
+      <a class="person person-lg" href="{{ appointment.patient.get_absolute_url }}">
+        <span class="avatar {{ appointment.patient.full_name|avatar_tone }}">{{ appointment.patient.initials }}</span>
+        <span class="person-text"><strong>{{ appointment.patient.full_name }}</strong><span>{{ appointment.patient.code }}{% if appointment.patient.age is not None %} · {{ appointment.patient.age }} yrs{% endif %}</span></span>
+        {% icon 'chevron-right' 16 %}
+      </a>
+      {% if appointment.patient.allergies %}<div class="alert alert-danger compact">{% icon 'alert' 16 %}<div><strong>Allergy:</strong> {{ appointment.patient.allergies }}</div></div>{% endif %}
+      <ul class="info-list">
+        <li>{% icon 'phone' 16 %}<a href="tel:{{ appointment.patient.phone|cut:' ' }}">{{ appointment.patient.phone }}</a></li>
+        <li>{% icon 'mail' 16 %}{% if appointment.patient.email %}<a href="mailto:{{ appointment.patient.email }}">{{ appointment.patient.email }}</a>{% else %}<span class="muted">No e-mail</span>{% endif %}</li>
+      </ul>
+      {% if appointment.patient.medical_notes %}<p class="small muted prewrap">{{ appointment.patient.medical_notes }}</p>{% endif %}
+      {% if patient_upcoming %}
+      <h3 class="label-sm">Other upcoming visits</h3>
+      <ul class="plain-list small">
+        {% for other in patient_upcoming %}<li><a href="{% url 'clinic:appointment_detail' other.pk %}">{{ other.date|date:"D j M" }} · {{ other.service.name }}</a></li>{% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+
+    <section class="card card-pad danger-zone">
+      <h2 class="card-title">Danger zone</h2>
+      <p class="muted small">Cancelling keeps the record. Deleting removes it for good.</p>
+      <div class="cluster">
+        {% if appointment.status != "cancelled" %}
+        <form method="post" action="{% url 'clinic:appointment_status' appointment.pk %}" data-confirm="The patient's time slot will be released for other bookings." data-confirm-title="Cancel this appointment?" data-confirm-ok="Cancel appointment">
+          {% csrf_token %}<input type="hidden" name="status" value="cancelled">
+          <button class="btn btn-secondary btn-sm" type="submit">{% icon 'x-circle' 15 %} Cancel</button>
+        </form>
+        {% endif %}
+        <a class="btn btn-danger-soft btn-sm" href="{% url 'clinic:appointment_delete' appointment.pk %}">{% icon 'trash' 15 %} Delete</a>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

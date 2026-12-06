@@ -1,0 +1,9 @@
+{% load clinic_tags %}<div class="toast-region" id="toast-region" aria-live="polite">
+  {% for message in messages %}
+    <div class="toast toast-{{ message.level_tag|default:'info' }}" role="status">
+      <span class="toast-icon">{% if message.level_tag == 'success' %}{% icon 'check-circle' 18 %}{% elif message.level_tag == 'error' %}{% icon 'alert' 18 %}{% else %}{% icon 'info' 18 %}{% endif %}</span>
+      <p>{{ message }}</p>
+      <button type="button" class="toast-close" aria-label="Dismiss notification" data-toast-close>{% icon 'x' 16 %}</button>
+    </div>
+  {% endfor %}
+</div>

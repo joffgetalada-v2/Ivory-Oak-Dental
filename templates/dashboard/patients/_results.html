@@ -1,0 +1,60 @@
+{% load clinic_tags %}{% if patients %}
+<div class="table-wrap">
+  <table class="table table-hover table-patients">
+    <thead>
+      <tr>
+        <th scope="col">Patient</th>
+        <th scope="col">Contact</th>
+        <th scope="col" class="hide-lg">Age</th>
+        <th scope="col" class="hide-lg">Preferred dentist</th>
+        <th scope="col" class="hide-md">Last visit</th>
+        <th scope="col">Next visit</th>
+        <th scope="col"><span class="sr-only">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in patients %}
+      <tr{% if p.is_archived %} class="is-archived"{% endif %}>
+        <td>
+          <a class="person" href="{{ p.get_absolute_url }}">
+            <span class="avatar avatar-sm {{ p.full_name|avatar_tone }}">{{ p.initials }}</span>
+            <span class="person-text">
+              <strong>{{ p.full_name }}</strong>
+              <span>{{ p.code }}{% if p.is_archived %} · <span class="text-warn">Archived</span>{% endif %}{% if p.allergies %} · <span class="text-danger" title="Allergy: {{ p.allergies }}">{% icon 'alert' 12 %} Allergy</span>{% endif %}</span>
+            </span>
+          </a>
+        </td>
+        <td class="cell-stack"><span>{{ p.phone }}</span><span class="muted hide-lg">{{ p.email|default:"No e-mail" }}</span></td>
+        <td class="hide-lg">{{ p.age|default_if_none:"–" }}</td>
+        <td class="hide-lg">{% if p.preferred_dentist %}<span class="dentist-dot" style="--av: {{ p.preferred_dentist.color }}"></span>{{ p.preferred_dentist.full_name }}{% else %}<span class="muted">No preference</span>{% endif %}</td>
+        <td class="hide-md">{% if p.last_visit %}{{ p.last_visit|date:"j M Y" }}{% else %}<span class="muted">Never</span>{% endif %}</td>
+        <td>{% if p.next_visit %}<span class="badge tone-teal">{{ p.next_visit|date:"D j M" }}</span>{% else %}<span class="muted">None booked</span>{% endif %}</td>
+        <td class="cell-actions">
+          <a class="btn btn-icon btn-icon-sm" href="{% url 'clinic:appointment_create' %}?patient={{ p.pk }}" title="Book appointment" aria-label="Book appointment for {{ p.full_name }}">{% icon 'calendar-plus' 17 %}</a>
+          <a class="btn btn-icon btn-icon-sm" href="{% url 'clinic:patient_update' p.pk %}" title="Edit" aria-label="Edit {{ p.full_name }}">{% icon 'pencil' 16 %}</a>
+          <details class="menu">
+            <summary class="btn btn-icon btn-icon-sm" aria-label="More actions for {{ p.full_name }}">{% icon 'more' 17 %}</summary>
+            <div class="menu-pop">
+              <a href="{{ p.get_absolute_url }}">{% icon 'eye' 15 %} View profile</a>
+              <form method="post" action="{% url 'clinic:patient_archive' p.pk %}"{% if not p.is_archived %} data-confirm="{{ p.full_name }} will be hidden from active patients and their upcoming appointments cancelled. You can restore them later." data-confirm-title="Remove {{ p.first_name }}?" data-confirm-ok="Remove patient"{% endif %}>
+                {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit">{% if p.is_archived %}{% icon 'restore' 15 %} Restore patient{% else %}{% icon 'archive' 15 %} Remove (archive){% endif %}</button>
+              </form>
+              <a class="menu-danger" href="{% url 'clinic:patient_delete' p.pk %}">{% icon 'trash' 15 %} Delete permanently</a>
+            </div>
+          </details>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "components/pagination.html" %}
+{% else %}
+<div class="empty-state">
+  <span class="empty-icon">{% icon 'search' 24 %}</span>
+  <h3>No patients found</h3>
+  <p>{% if query %}Nothing matches “{{ query }}”. Try a different name, phone number or e-mail.{% else %}There are no patients in this list yet.{% endif %}</p>
+  <a class="btn btn-primary btn-sm" href="{% url 'clinic:patient_create' %}">{% icon 'user-plus' 16 %} Add a patient</a>
+</div>
+{% endif %}

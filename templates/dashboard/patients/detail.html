@@ -1,0 +1,118 @@
+{% extends "dashboard/base.html" %}{% load clinic_tags %}
+{% block page_title %}{{ patient.full_name }}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'clinic:patient_list' %}">Patients</a>{% icon 'chevron-right' 14 %}<span>{{ patient.full_name }}</span></nav>
+
+<section class="profile-head card">
+  <div class="profile-id">
+    <span class="avatar avatar-xl {{ patient.full_name|avatar_tone }}">{{ patient.initials }}</span>
+    <div>
+      <h1 class="page-title">{{ patient.full_name }}</h1>
+      <p class="page-sub">
+        {{ patient.code }}{% if patient.age is not None %} · {{ patient.age }} years{% endif %} · Patient since {{ patient.created_at|date:"M Y" }}
+      </p>
+      <div class="cluster cluster-tight">
+        {% if patient.is_archived %}<span class="badge tone-slate">{% icon 'archive' 13 %} Archived {{ patient.archived_at|date:"j M Y" }}</span>{% else %}<span class="badge tone-green"><span class="badge-dot"></span>Active</span>{% endif %}
+        {% if patient.allergies %}<span class="badge tone-red">{% icon 'alert' 13 %} Allergy: {{ patient.allergies }}</span>{% endif %}
+        {% if patient.insurance_provider %}<span class="badge tone-slate">{% icon 'shield-check' 13 %} {{ patient.insurance_provider }}</span>{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="profile-actions">
+    {% if not patient.is_archived %}<a class="btn btn-primary" href="{% url 'clinic:appointment_create' %}?patient={{ patient.pk }}">{% icon 'calendar-plus' 16 %} Book appointment</a>{% endif %}
+    <a class="btn btn-secondary" href="{% url 'clinic:patient_update' patient.pk %}">{% icon 'pencil' 16 %} Edit</a>
+    <form method="post" action="{% url 'clinic:patient_archive' patient.pk %}"{% if not patient.is_archived %} data-confirm="{{ patient.full_name }} will be hidden from active patients and any upcoming appointments will be cancelled. You can restore them at any time." data-confirm-title="Remove this patient?" data-confirm-ok="Remove patient"{% endif %}>
+      {% csrf_token %}
+      <button class="btn btn-secondary" type="submit">{% if patient.is_archived %}{% icon 'restore' 16 %} Restore{% else %}{% icon 'archive' 16 %} Remove{% endif %}</button>
+    </form>
+    <a class="btn btn-danger-soft" href="{% url 'clinic:patient_delete' patient.pk %}">{% icon 'trash' 16 %} Delete</a>
+  </div>
+</section>
+
+<div class="stat-strip">
+  <div class="stat"><span class="stat-label">Completed visits</span><span class="stat-value">{{ visit_count }}</span></div>
+  <div class="stat"><span class="stat-label">Last visit</span><span class="stat-value">{{ last_visit|date:"j M Y"|default:"–" }}</span></div>
+  <div class="stat"><span class="stat-label">Total billed</span><span class="stat-value">{{ total_spent|money }}</span></div>
+  <div class="stat"><span class="stat-label">No-shows</span><span class="stat-value{% if no_show_count %} text-danger{% endif %}">{{ no_show_count }}</span></div>
+</div>
+
+<div class="detail-grid">
+  <div class="stack-lg">
+    <section class="card">
+      <header class="card-head">
+        <h2 class="card-title">Upcoming appointments</h2>
+        {% if not patient.is_archived %}<a class="btn btn-ghost btn-sm" href="{% url 'clinic:appointment_create' %}?patient={{ patient.pk }}">{% icon 'plus' 15 %} Add</a>{% endif %}
+      </header>
+      {% if upcoming %}
+      <ul class="appt-list">
+        {% for appt in upcoming %}
+        <li class="appt-card" data-appointment>
+          <div class="date-badge"><span>{{ appt.date|date:"M" }}</span><strong>{{ appt.date|date:"j" }}</strong><span>{{ appt.date|date:"D" }}</span></div>
+          <div class="appt-card-main">
+            <a href="{% url 'clinic:appointment_detail' appt.pk %}"><strong>{{ appt.service.name }}</strong></a>
+            <span class="muted small">{{ appt.start_time|time:"g:i A" }} – {{ appt.end_time|time:"g:i A" }} · <span class="dentist-dot" style="--av: {{ appt.dentist.color }}"></span>{{ appt.dentist.full_name }}</span>
+          </div>
+          <div class="appt-card-side">
+            {% include "components/status_badge.html" with appointment=appt %}
+            {% include "dashboard/appointments/_quick_actions.html" with appointment=appt compact=True %}
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+        <p class="empty-inline">{% icon 'calendar' 16 %} No upcoming appointments.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <header class="card-head"><h2 class="card-title">Visit history</h2></header>
+      {% if history %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Date</th><th>Treatment</th><th>Status</th><th class="num">Price</th></tr></thead>
+          <tbody>
+            {% for appt in history %}
+            <tr>
+              <td><a class="cell-link" href="{% url 'clinic:appointment_detail' appt.pk %}"><strong>{{ appt.date|date:"j M Y" }}</strong><span class="muted">{{ appt.start_time|time:"g:i A" }}</span></a></td>
+              <td class="cell-stack"><span>{{ appt.service.name }}</span><span class="muted"><span class="dentist-dot" style="--av: {{ appt.dentist.color }}"></span>{{ appt.dentist.full_name }}</span></td>
+              <td>{% include "components/status_badge.html" with appointment=appt %}</td>
+              <td class="num">{% if appt.status == "completed" %}{{ appt.price|money }}{% else %}<span class="muted">–</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <p class="empty-inline">{% icon 'clock' 16 %} No past visits yet.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="stack-lg">
+    <section class="card card-pad">
+      <h2 class="card-title">Contact</h2>
+      <ul class="info-list">
+        <li>{% icon 'phone' 16 %}<a href="tel:{{ patient.phone|cut:' ' }}">{{ patient.phone }}</a></li>
+        <li>{% icon 'mail' 16 %}{% if patient.email %}<a href="mailto:{{ patient.email }}">{{ patient.email }}</a>{% else %}<span class="muted">No e-mail</span>{% endif %}</li>
+        <li>{% icon 'map-pin' 16 %}<span>{{ patient.address|default:"No address on file" }}</span></li>
+      </ul>
+    </section>
+    <section class="card card-pad">
+      <h2 class="card-title">Profile</h2>
+      <dl class="mini-dl">
+        <div><dt>Date of birth</dt><dd>{{ patient.date_of_birth|date:"j M Y"|default:"–" }}</dd></div>
+        <div><dt>Gender</dt><dd>{{ patient.get_gender_display|default:"–" }}</dd></div>
+        <div><dt>Preferred dentist</dt><dd>{{ patient.preferred_dentist.full_name|default:"No preference" }}</dd></div>
+        <div><dt>Insurance</dt><dd>{% if patient.insurance_provider %}{{ patient.insurance_provider }}{% if patient.insurance_member_id %}<br><span class="muted small">{{ patient.insurance_member_id }}</span>{% endif %}{% else %}Self-pay{% endif %}</dd></div>
+        <div><dt>Found us via</dt><dd>{{ patient.get_source_display }}</dd></div>
+        <div><dt>Last updated</dt><dd>{{ patient.updated_at|date:"j M Y, g:i A" }}</dd></div>
+      </dl>
+    </section>
+    <section class="card card-pad">
+      <h2 class="card-title">Medical notes</h2>
+      {% if patient.allergies %}<div class="alert alert-danger compact">{% icon 'alert' 16 %}<div><strong>Allergy:</strong> {{ patient.allergies }}</div></div>{% endif %}
+      {% if patient.medical_notes %}<p class="prewrap">{{ patient.medical_notes }}</p>{% else %}<p class="muted">No medical notes recorded.</p>{% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "public/base.html" %}{% load clinic_tags %}
+{% block title %}Our dentists · {{ CLINIC.name }}{% endblock %}
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="eyebrow">Our dentists</p>
+    <h1 class="display-sm">A small team that gets to know you</h1>
+    <p class="lead">Four dentists, each with their own speciality, sharing one goal: care you actually look forward to.</p>
+  </div>
+</section>
+<section class="section section-tight">
+  <div class="container stack-lg">
+    {% for dentist in dentists %}
+    <article class="profile">
+      <span class="avatar avatar-2xl" style="--av: {{ dentist.color }}">{{ dentist.initials }}</span>
+      <div class="profile-body">
+        <p class="eyebrow">{{ dentist.title }}</p>
+        <h2>{{ dentist.full_name }}{% if dentist.credentials %} <span class="credentials">{{ dentist.credentials }}</span>{% endif %}</h2>
+        <p>{{ dentist.bio }}</p>
+        <ul class="tag-list">
+          {% for service in dentist.services.all %}{% if service.is_active %}<li>{{ service.name }}</li>{% endif %}{% endfor %}
+        </ul>
+      </div>
+      <div class="profile-side">
+        <dl class="mini-dl">
+          <div><dt>Works</dt><dd>{{ dentist.working_days_display }}</dd></div>
+          <div><dt>Hours</dt><dd>{{ dentist.start_time|time:"g:i A" }} – {{ dentist.end_time|time:"g:i A" }}</dd></div>
+          <div><dt>Experience</dt><dd>{{ dentist.years_experience }} years</dd></div>
+        </dl>
+        <a class="btn btn-primary" href="{% url 'clinic:book' %}?dentist={{ dentist.pk }}">{% icon 'calendar-plus' 16 %} Book with {{ dentist.first_name }}</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

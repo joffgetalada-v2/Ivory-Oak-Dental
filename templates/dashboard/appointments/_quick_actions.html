@@ -1,0 +1,10 @@
+{% load clinic_tags %}<div class="quick-actions" data-quick-actions data-url="{% url 'clinic:appointment_status' appointment.pk %}"{% if compact %} data-compact{% endif %}>
+  {% if appointment.status == "pending" %}
+    <button class="btn btn-soft btn-xs" type="button" data-set-status="confirmed">{% icon 'check' 14 %} Confirm</button>
+  {% elif appointment.status == "confirmed" %}
+    <button class="btn btn-soft btn-xs" type="button" data-set-status="checked_in">{% icon 'log-in' 14 %} Check in</button>
+    {% if not compact %}<button class="btn btn-ghost btn-xs" type="button" data-set-status="no_show">No-show</button>{% endif %}
+  {% elif appointment.status == "checked_in" %}
+    <button class="btn btn-soft btn-xs" type="button" data-set-status="completed">{% icon 'check-circle' 14 %} Complete</button>
+  {% endif %}
+</div>

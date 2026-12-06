@@ -1,0 +1,54 @@
+{% extends "dashboard/base.html" %}{% load clinic_tags %}
+{% block page_title %}{% if object %}Edit {{ object.full_name }}{% else %}New patient{% endif %}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="{% url 'clinic:patient_list' %}">Patients</a>{% icon 'chevron-right' 14 %}
+  {% if object %}<a href="{{ object.get_absolute_url }}">{{ object.full_name }}</a>{% icon 'chevron-right' 14 %}<span>Edit</span>{% else %}<span>New patient</span>{% endif %}
+</nav>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">{% if object %}Edit patient{% else %}Add a new patient{% endif %}</h1>
+    <p class="page-sub">{% if object %}{{ object.code }} · changes are saved to the patient's record.{% else %}Only name and phone are required. You can add the rest later.{% endif %}</p>
+  </div>
+</div>
+
+<form method="post" class="form-card card" novalidate>
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+    <div class="alert alert-danger" role="alert">{% icon 'alert' 18 %}<div>{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div></div>
+  {% endif %}
+  <fieldset class="form-section">
+    <legend>Personal details</legend>
+    <div class="form-grid">
+      {% include "components/field.html" with field=form.first_name %}
+      {% include "components/field.html" with field=form.last_name %}
+      {% include "components/field.html" with field=form.date_of_birth %}
+      {% include "components/field.html" with field=form.gender %}
+    </div>
+  </fieldset>
+  <fieldset class="form-section">
+    <legend>Contact</legend>
+    <div class="form-grid">
+      {% include "components/field.html" with field=form.phone %}
+      {% include "components/field.html" with field=form.email %}
+      {% include "components/field.html" with field=form.address span="full" %}
+    </div>
+  </fieldset>
+  <fieldset class="form-section">
+    <legend>Care &amp; insurance</legend>
+    <div class="form-grid">
+      {% include "components/field.html" with field=form.preferred_dentist %}
+      {% include "components/field.html" with field=form.source %}
+      {% include "components/field.html" with field=form.insurance_provider %}
+      {% include "components/field.html" with field=form.insurance_member_id %}
+      {% include "components/field.html" with field=form.allergies span="full" %}
+      {% include "components/field.html" with field=form.medical_notes span="full" %}
+    </div>
+  </fieldset>
+  <div class="form-actions">
+    <a class="btn btn-ghost" href="{% if object %}{{ object.get_absolute_url }}{% else %}{% url 'clinic:patient_list' %}{% endif %}">Cancel</a>
+    {% if not object %}<button class="btn btn-secondary" type="submit" name="then" value="book">Save &amp; book appointment</button>{% endif %}
+    <button class="btn btn-primary" type="submit">{% icon 'check' 16 %} {% if object %}Save changes{% else %}Save patient{% endif %}</button>
+  </div>
+</form>
+{% endblock %}

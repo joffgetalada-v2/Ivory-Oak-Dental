@@ -1,0 +1,7 @@
+# Runtime dependencies. Vercel installs these with Python 3.12 (see .python-version).
+Django>=5.2.8,<5.3
+whitenoise>=6.9,<7
+dj-database-url>=3.0,<4
+psycopg[binary]>=3.2.10,<4
+# Time zone data for minimal Linux images and Windows.
+tzdata>=2024.1

@@ -1,0 +1,50 @@
+{% extends "dashboard/base.html" %}{% load clinic_tags %}
+{% block page_title %}Appointments{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1 class="page-title">Appointments</h1>
+    <p class="page-sub">Confirm requests, check patients in and keep the book tidy.</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-secondary" href="{% url 'clinic:calendar' %}">{% icon 'calendar' 16 %} Calendar view</a>
+    <a class="btn btn-primary" href="{% url 'clinic:appointment_create' %}">{% icon 'plus' 16 %} New appointment</a>
+  </div>
+</div>
+
+<section class="card">
+  <form class="toolbar toolbar-wrap" method="get" data-live-form data-live-target="#appointment-results" role="search">
+    <div class="tabs" role="radiogroup" aria-label="Time range">
+      {% for value, label in tabs %}
+      <label class="tab"><input type="radio" name="tab" value="{{ value }}" {% if tab == value %}checked{% endif %}><span>{{ label }}</span></label>
+      {% endfor %}
+    </div>
+    <label class="search-input">
+      {% icon 'search' 16 %}<span class="sr-only">Search appointments</span>
+      <input type="search" name="q" value="{{ filters.q }}" placeholder="Patient, reference or treatment" autocomplete="off" data-live-input>
+    </label>
+    <label class="select-inline">
+      <span class="sr-only">Status</span>
+      <select name="status">
+        <option value="">All statuses</option>
+        {% for value, label in statuses %}<option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="select-inline">
+      <span class="sr-only">Dentist</span>
+      <select name="dentist">
+        <option value="">All dentists</option>
+        {% for d in dentists %}<option value="{{ d.pk }}" {% if filters.dentist == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.full_name }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="select-inline">
+      <span class="sr-only">Date</span>
+      <input type="date" name="date" value="{{ filters.date }}" aria-label="Filter by date">
+    </label>
+    <noscript><button class="btn btn-secondary btn-sm" type="submit">Apply</button></noscript>
+  </form>
+  <div id="appointment-results" class="live-results" aria-live="polite">
+    {% include "dashboard/appointments/_results.html" %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "dashboard/base.html" %}{% load clinic_tags %}
+{% block page_title %}Delete {{ appointment.reference }}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'clinic:appointment_list' %}">Appointments</a>{% icon 'chevron-right' 14 %}<a href="{{ appointment.get_absolute_url }}">{{ appointment.reference }}</a>{% icon 'chevron-right' 14 %}<span>Delete</span></nav>
+<div class="danger-card card card-pad">
+  <span class="danger-icon">{% icon 'trash' 24 %}</span>
+  <h1 class="page-title">Delete this appointment?</h1>
+  <p><strong>{{ appointment.patient.full_name }}</strong> · {{ appointment.service.name }} with {{ appointment.dentist.full_name }} on {{ appointment.date|date:"l j F" }} at {{ appointment.start_time|time:"g:i A" }}.</p>
+  <p class="muted">Deleting removes it from the patient's history. To keep a record, cancel it instead.</p>
+  <form method="post" class="cluster">
+    {% csrf_token %}
+    <a class="btn btn-ghost" href="{{ appointment.get_absolute_url }}">Keep appointment</a>
+    {% if appointment.status != "cancelled" %}
+      <button class="btn btn-secondary" type="submit" name="status" value="cancelled" formaction="{% url 'clinic:appointment_status' appointment.pk %}">{% icon 'x-circle' 16 %} Cancel instead</button>
+    {% endif %}
+    <button class="btn btn-danger" type="submit">{% icon 'trash' 16 %} Delete permanently</button>
+  </form>
+</div>
+{% endblock %}

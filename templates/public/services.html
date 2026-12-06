@@ -1,0 +1,41 @@
+{% extends "public/base.html" %}{% load clinic_tags %}
+{% block title %}Treatments &amp; prices · {{ CLINIC.name }}{% endblock %}
+{% block content %}
+<section class="page-hero">
+  <div class="container">
+    <p class="eyebrow">Treatments &amp; prices</p>
+    <h1 class="display-sm">Clear prices, gentle treatment</h1>
+    <p class="lead">Every treatment starts with a conversation. We explain your options and costs before anything begins, with no surprises on the day.</p>
+  </div>
+</section>
+<section class="section section-tight">
+  <div class="container stack-xl">
+    {% for category, items in groups.items %}
+    <div class="service-group">
+      <h2 class="group-title">{{ category }}</h2>
+      <div class="service-rows">
+        {% for service in items %}
+        <article class="service-row">
+          <span class="service-icon">{% icon service.icon 22 %}</span>
+          <div class="service-row-body">
+            <h3>{{ service.name }}</h3>
+            <p>{{ service.description|default:service.summary }}</p>
+            <p class="service-row-dentists">
+              {% for dentist in service.dentists.all %}{% if dentist.is_active %}<span class="avatar avatar-xs" style="--av: {{ dentist.color }}" title="{{ dentist.full_name }}">{{ dentist.initials }}</span>{% endif %}{% endfor %}
+              <span class="muted small">{% for dentist in service.dentists.all %}{% if dentist.is_active %}{{ dentist.full_name }}{% if not forloop.last %}, {% endif %}{% endif %}{% endfor %}</span>
+            </p>
+          </div>
+          <div class="service-row-side">
+            <span class="price-lg">{{ service|price_label }}</span>
+            <span class="muted small">{% icon 'clock' 14 %} {{ service.duration_minutes|duration }}</span>
+            <a class="btn btn-primary btn-sm" href="{% url 'clinic:book' %}?service={{ service.slug }}">Book</a>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+    <p class="muted small">Prices are a guide for this demo clinic. Your dentist confirms the cost of any treatment before it starts.</p>
+  </div>
+</section>
+{% endblock %}

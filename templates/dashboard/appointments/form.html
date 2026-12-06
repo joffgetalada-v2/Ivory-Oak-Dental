@@ -1,0 +1,73 @@
+{% extends "dashboard/base.html" %}{% load clinic_tags %}
+{% block page_title %}{% if object %}Edit {{ object.reference }}{% else %}New appointment{% endif %}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="{% url 'clinic:appointment_list' %}">Appointments</a>{% icon 'chevron-right' 14 %}
+  {% if object %}<a href="{{ object.get_absolute_url }}">{{ object.reference }}</a>{% icon 'chevron-right' 14 %}<span>Edit</span>{% else %}<span>New</span>{% endif %}
+</nav>
+<div class="page-head">
+  <div>
+    <h1 class="page-title">{% if object %}Edit or reschedule{% else %}Book an appointment{% endif %}</h1>
+    <p class="page-sub">Pick the treatment and dentist, then choose one of the free times.</p>
+  </div>
+</div>
+
+<form method="post" class="form-card card" novalidate data-appointment-form
+      data-slots-url="{% url 'clinic:staff_slots' %}"{% if object %} data-exclude="{{ object.pk }}"{% endif %}>
+  {% csrf_token %}
+  {% if form.non_field_errors %}
+    <div class="alert alert-danger" role="alert">{% icon 'alert' 18 %}<div>{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div></div>
+  {% endif %}
+
+  <fieldset class="form-section">
+    <legend>Who &amp; what</legend>
+    <div class="form-grid">
+      <div class="field span-full{% if form.patient.errors %} has-error{% endif %}">
+        <label class="field-label" for="{{ form.patient.id_for_label }}">Patient</label>
+        <div class="patient-picker">
+          <input type="search" class="picker-filter" placeholder="Type to filter patients…" aria-label="Filter the patient list" data-filter-select="#{{ form.patient.id_for_label }}">
+          {{ form.patient }}
+        </div>
+        <p class="field-help">New patient? <a href="{% url 'clinic:patient_create' %}">Add them first</a>, then choose “Save &amp; book appointment”.</p>
+        {% for e in form.patient.errors %}<p class="field-error">{{ e }}</p>{% endfor %}
+      </div>
+      {% include "components/field.html" with field=form.service %}
+      {% include "components/field.html" with field=form.dentist %}
+    </div>
+  </fieldset>
+
+  <fieldset class="form-section">
+    <legend>When</legend>
+    <div class="form-grid">
+      {% include "components/field.html" with field=form.date %}
+      <div class="field-pair">
+        {% include "components/field.html" with field=form.start_time %}
+        {% include "components/field.html" with field=form.end_time %}
+      </div>
+      <div class="field span-full">
+        <span class="field-label">Free times</span>
+        <div class="slot-picker" data-staff-slots aria-live="polite">
+          <p class="muted small">Choose a treatment, dentist and date to see free times.</p>
+        </div>
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset class="form-section">
+    <legend>Status &amp; notes</legend>
+    <div class="form-grid">
+      {% include "components/field.html" with field=form.status %}
+      {% include "components/field.html" with field=form.channel %}
+      {% include "components/field.html" with field=form.reason %}
+      {% include "components/field.html" with field=form.internal_notes %}
+    </div>
+  </fieldset>
+
+  <div class="form-actions">
+    <a class="btn btn-ghost" href="{% if object %}{{ object.get_absolute_url }}{% else %}{% url 'clinic:appointment_list' %}{% endif %}">Cancel</a>
+    <button class="btn btn-primary" type="submit">{% icon 'check' 16 %} {% if object %}Save changes{% else %}Book appointment{% endif %}</button>
+  </div>
+  {{ dentist_services|json_script:"dentist-services" }}
+  {{ service_durations|json_script:"service-durations" }}
+</form>
+{% endblock %}

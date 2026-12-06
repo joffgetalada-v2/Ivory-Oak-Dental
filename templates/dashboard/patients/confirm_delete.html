@@ -1,0 +1,21 @@
+{% extends "dashboard/base.html" %}{% load clinic_tags %}
+{% block page_title %}Delete {{ patient.full_name }}{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'clinic:patient_list' %}">Patients</a>{% icon 'chevron-right' 14 %}<a href="{{ patient.get_absolute_url }}">{{ patient.full_name }}</a>{% icon 'chevron-right' 14 %}<span>Delete</span></nav>
+<div class="danger-card card card-pad">
+  <span class="danger-icon">{% icon 'trash' 24 %}</span>
+  <h1 class="page-title">Delete {{ patient.full_name }} permanently?</h1>
+  <p>This removes the patient record{% if appointment_count %} and <strong>{{ appointment_count }} appointment{{ appointment_count|pluralize }}</strong> from the history{% endif %}. It cannot be undone.</p>
+  {% if not patient.is_archived %}
+  <div class="alert alert-info">{% icon 'info' 18 %}<div>Just want them out of the active list? <strong>Remove</strong> archives the patient instead, keeping their history so you can restore them later.</div></div>
+  {% endif %}
+  <form method="post" class="cluster">
+    {% csrf_token %}
+    <a class="btn btn-ghost" href="{{ patient.get_absolute_url }}">Keep patient</a>
+    {% if not patient.is_archived %}
+      <button class="btn btn-secondary" type="submit" formaction="{% url 'clinic:patient_archive' patient.pk %}">{% icon 'archive' 16 %} Remove instead</button>
+    {% endif %}
+    <button class="btn btn-danger" type="submit">{% icon 'trash' 16 %} Delete permanently</button>
+  </form>
+</div>
+{% endblock %}

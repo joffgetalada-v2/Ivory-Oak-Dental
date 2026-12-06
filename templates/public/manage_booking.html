@@ -1,0 +1,32 @@
+{% extends "public/base.html" %}{% load clinic_tags %}
+{% block title %}Manage your booking · {{ CLINIC.name }}{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="container narrow-sm">
+    <div class="card card-pad">
+      <p class="eyebrow">Manage booking</p>
+      <h1 class="display-xs">Find your appointment</h1>
+      <p class="muted">Enter the reference from your confirmation and the e-mail you booked with to view or cancel your appointment.</p>
+      <form method="post" class="stack">
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger" role="alert">{% icon 'alert' 18 %}<div>{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</div></div>
+        {% endif %}
+        {% include "components/field.html" with field=form.reference %}
+        {% include "components/field.html" with field=form.email %}
+        <button class="btn btn-primary btn-block" type="submit">{% icon 'search' 16 %} Find booking</button>
+      </form>
+    </div>
+    {% if recent %}
+    <div class="card card-pad">
+      <h2 class="card-title">Booked on this device</h2>
+      <ul class="plain-list">
+        {% for appt in recent %}
+        <li><a class="list-link" href="{% url 'clinic:manage_booking_detail' appt.reference %}"><span><strong>{{ appt.service.name }}</strong><span class="muted small">{{ appt.date|date:"D j M" }} · {{ appt.start_time|time:"g:i A" }} · {{ appt.reference }}</span></span>{% icon 'chevron-right' 16 %}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

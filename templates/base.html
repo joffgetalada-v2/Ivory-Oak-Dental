@@ -1,0 +1,29 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ CLINIC.name }} · {{ CLINIC.tagline }}{% endblock %}</title>
+  <meta name="description" content="{% block meta_description %}{{ CLINIC.name }}: {{ CLINIC.tagline|lower }}. See live availability and book your appointment online.{% endblock %}">
+  <meta name="theme-color" content="#1F4D40">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta property="og:title" content="{{ CLINIC.name }}">
+  <meta property="og:description" content="{{ CLINIC.tagline }}. Online booking and a full clinic dashboard, built with Django.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..650;1,9..144,400..650&family=Manrope:wght@400..800&display=swap">
+  <link rel="stylesheet" href="{% static 'css/app.css' %}?v={{ ASSET_VERSION }}">
+  <script>document.documentElement.classList.add("js");</script>
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main">Skip to content</a>
+  {% block body %}{% endblock %}
+  {% include "components/messages.html" %}
+  {% include "components/confirm_dialog.html" %}
+  <script src="{% static 'js/app.js' %}?v={{ ASSET_VERSION }}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
