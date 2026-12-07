@@ -29,11 +29,19 @@
       </button>
     </div>
   </div>
+  <div class="scroll-progress" aria-hidden="true"><span data-scroll-progress></span></div>
 </header>
 
 <main id="main">
   {% block content %}{% endblock %}
 </main>
+
+<button class="to-top" type="button" data-to-top hidden>{% icon 'arrow-up' 18 %}<span class="sr-only">Back to top</span></button>
+{% block mobile_cta %}
+<div class="mobile-cta" data-mobile-cta hidden>
+  <a class="btn btn-primary btn-block" href="{% url 'clinic:book' %}">{% icon 'calendar-plus' 18 %} Book an appointment</a>
+</div>
+{% endblock %}
 
 <footer class="site-footer">
   <div class="container footer-grid">
@@ -67,7 +75,10 @@
   </div>
   <div class="container footer-bottom">
     <p>© {% now "Y" %} {{ CLINIC.name }}. A fictional clinic, built as a Django portfolio project. No real patient data.</p>
-    <a href="{% url 'clinic:dashboard' %}">Staff dashboard {% icon 'arrow-right' 14 %}</a>
+    <div class="footer-bottom-links">
+      <a href="{% url 'clinic:credits' %}">{% icon 'camera' 14 %} Photo credits</a>
+      <a href="{% url 'clinic:dashboard' %}">Staff dashboard {% icon 'arrow-right' 14 %}</a>
+    </div>
   </div>
 </footer>
 {% endblock %}

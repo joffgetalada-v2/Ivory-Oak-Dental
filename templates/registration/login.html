@@ -4,6 +4,7 @@
 {% block body %}
 <main id="main" class="auth-shell">
   <section class="auth-aside">
+    {% photo 'studio-4' sizes="(max-width: 960px) 100vw, 50vw" css_class="auth-photo" alt="" priority=True %}
     <a class="brand brand-light" href="{% url 'clinic:home' %}">{% include "components/brand.html" %}</a>
     <div class="auth-aside-copy">
       <h1>The front desk, without the paperwork.</h1>

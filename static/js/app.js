@@ -994,4 +994,959 @@
       window.location.href = col.getAttribute("data-create-url") + "?" + params.toString();
     });
   });
+
+  /* ------------------------------------------------------------------
+     Public site: motion and interactive sections
+     Optional polish on top of working HTML. Each part checks for its
+     markup first, and nothing moves when the visitor asks for reduced motion.
+     ------------------------------------------------------------------ */
+
+  var docEl = document.documentElement;
+  var motionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+  var finePointer = window.matchMedia ? window.matchMedia("(hover: hover) and (pointer: fine)").matches : false;
+
+  function reducedMotion() { return motionQuery.matches; }
+  function smooth() { return reducedMotion() ? "auto" : "smooth"; }
+  function canObserve() { return "IntersectionObserver" in window; }
+  function escapeRegExp(text) { return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+
+  // Photos fade in once loaded. Images that are already there are marked first so they never blink.
+  function initPhotos() {
+    $$("img.photo").forEach(function (img) {
+      if (img.complete || img.getAttribute("fetchpriority") === "high") {
+        img.classList.add("is-loaded");
+        return;
+      }
+      var done = function () { img.classList.add("is-loaded"); };
+      img.addEventListener("load", done, { once: true });
+      img.addEventListener("error", done, { once: true });
+    });
+  }
+
+  // Scroll reveal: [data-reveal] elements and the children of [data-reveal-group], staggered.
+  // After the entrance the element is "settled" so its own hover transitions apply again.
+  function settle(el) {
+    el.classList.remove("is-shown");
+    el.classList.add("is-settled");
+    el.style.removeProperty("--i");
+  }
+
+  function reveal(el) {
+    if (el.classList.contains("is-shown") || el.classList.contains("is-settled")) return;
+    el.classList.add("is-shown");
+    var delay = (parseFloat(el.style.getPropertyValue("--i")) || 0) * 90;
+    setTimeout(function () { settle(el); }, 900 + delay);
+  }
+
+  function initReveal() {
+    var items = $$("[data-reveal]");
+    $$("[data-reveal-group]").forEach(function (group) {
+      Array.prototype.forEach.call(group.children, function (child, i) {
+        child.style.setProperty("--i", Math.min(i, 8));
+        items.push(child);
+      });
+    });
+    if (!items.length) return;
+    if (reducedMotion() || !canObserve()) { items.forEach(settle); return; }
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        reveal(entry.target);
+        observer.unobserve(entry.target);
+      });
+    }, { rootMargin: "0px 0px -6% 0px", threshold: 0.1 });
+    items.forEach(function (el) { observer.observe(el); });
+    window.addEventListener("beforeprint", function () { items.forEach(settle); });
+  }
+
+  // Header shadow, reading progress, back-to-top button and the mobile "Book" bar.
+  function initScrollUI() {
+    var header = $(".site-header");
+    if (!header) return;
+    var bar = $("[data-scroll-progress]");
+    var toTop = $("[data-to-top]");
+    var mobileCta = $("[data-mobile-cta]");
+    var footer = $(".site-footer");
+    var footerInView = false;
+    var queued = false;
+
+    function update() {
+      queued = false;
+      var y = window.scrollY || window.pageYOffset;
+      var max = document.documentElement.scrollHeight - window.innerHeight;
+      header.classList.toggle("is-scrolled", y > 8);
+      if (bar) bar.style.transform = "scaleX(" + (max > 0 ? Math.min(1, y / max).toFixed(4) : 0) + ")";
+      if (toTop) toTop.classList.toggle("is-shown", y > window.innerHeight * 0.9);
+      if (mobileCta) {
+        var on = y > 480 && !footerInView;
+        mobileCta.classList.toggle("is-shown", on);
+        document.body.classList.toggle("mobile-cta-on", on);
+      }
+    }
+    function queue() {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(update);
+    }
+
+    if (toTop) {
+      toTop.hidden = false;
+      toTop.addEventListener("click", function () {
+        window.scrollTo({ top: 0, behavior: smooth() });
+        var brand = $(".site-header .brand");
+        if (brand) brand.focus({ preventScroll: true });
+      });
+    }
+    if (mobileCta) {
+      mobileCta.hidden = false;
+      if (footer && canObserve()) {
+        new IntersectionObserver(function (entries) {
+          footerInView = entries[0].isIntersecting;
+          queue();
+        }).observe(footer);
+      }
+    }
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    update();
+  }
+
+  // A soft light follows the pointer across cards marked .spot.
+  function initSpotlight() {
+    if (!finePointer) return;
+    document.addEventListener("pointermove", function (e) {
+      var card = e.target.closest && e.target.closest(".spot");
+      if (!card) return;
+      var rect = card.getBoundingClientRect();
+      card.style.setProperty("--mx", (e.clientX - rect.left).toFixed(0) + "px");
+      card.style.setProperty("--my", (e.clientY - rect.top).toFixed(0) + "px");
+    }, { passive: true });
+  }
+
+  // Layers inside [data-tilt] drift with the pointer; data-depth sets how far, in pixels.
+  function initTilt() {
+    if (!finePointer || reducedMotion()) return;
+    $$("[data-tilt]").forEach(function (area) {
+      var zone = area.closest("section") || area;
+      var layers = $$("[data-depth]", area);
+      var x = 0, y = 0, frame = null;
+      function apply() {
+        frame = null;
+        layers.forEach(function (layer) {
+          var depth = parseFloat(layer.getAttribute("data-depth")) || 0;
+          layer.style.translate = (x * depth).toFixed(1) + "px " + (y * depth).toFixed(1) + "px";
+        });
+      }
+      zone.addEventListener("pointermove", function (e) {
+        var rect = zone.getBoundingClientRect();
+        x = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+        y = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+        if (!frame) frame = requestAnimationFrame(apply);
+      });
+      zone.addEventListener("pointerleave", function () {
+        x = 0; y = 0;
+        if (!frame) frame = requestAnimationFrame(apply);
+      });
+    });
+  }
+
+  // [data-parallax="0.06"] moves an element slightly against the scroll, measured from its parent.
+  function initParallax() {
+    var items = $$("[data-parallax]");
+    if (!items.length || reducedMotion() || !canObserve()) return;
+    var visible = [];
+    var queued = false;
+    function apply() {
+      queued = false;
+      var middle = window.innerHeight / 2;
+      visible.forEach(function (el) {
+        var rect = el.parentElement.getBoundingClientRect();
+        var speed = parseFloat(el.getAttribute("data-parallax")) || 0.05;
+        var shift = (rect.top + rect.height / 2 - middle) * -speed;
+        // Capped so a layer never drifts onto the text next to it.
+        el.style.translate = "0 " + Math.max(-28, Math.min(28, shift)).toFixed(1) + "px";
+      });
+    }
+    function queue() {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(apply);
+    }
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        var at = visible.indexOf(entry.target);
+        if (entry.isIntersecting && at === -1) visible.push(entry.target);
+        if (!entry.isIntersecting && at !== -1) visible.splice(at, 1);
+      });
+      queue();
+    });
+    items.forEach(function (el) { observer.observe(el); });
+    window.addEventListener("scroll", queue, { passive: true });
+  }
+
+  // Horizontal chip rows fade at an edge that has more chips behind it.
+  function initScrollFades() {
+    $$("[data-scroll-fade]").forEach(function (row) {
+      function update() {
+        var rest = row.scrollWidth - row.clientWidth - row.scrollLeft;
+        // A few pixels of slack: scroll snapping can leave the row nudged past its padding.
+        row.classList.toggle("fade-start", row.scrollLeft > 8);
+        row.classList.toggle("fade-end", rest > 8);
+      }
+      row.addEventListener("scroll", update, { passive: true });
+      window.addEventListener("resize", debounce(update, 150));
+      update();
+    });
+  }
+
+  // Hero headline: the last words rotate. Phrases too wide for the line are skipped.
+  function initRotator() {
+    $$("[data-rotator]").forEach(function (rotator) {
+      var words = $$(".rotator-word", rotator);
+      if (words.length < 2 || reducedMotion()) return;
+      var index = 0, timer = null, inView = true;
+
+      function fit() {
+        var width = rotator.clientWidth;
+        words.forEach(function (word) {
+          word.classList.remove("is-skipped");
+          if (!word.classList.contains("is-active") && word.scrollWidth > width + 1) word.classList.add("is-skipped");
+        });
+      }
+      function next() {
+        var to = index;
+        do { to = (to + 1) % words.length; } while (to !== index && words[to].classList.contains("is-skipped"));
+        if (to === index) return;
+        var leaving = words[index];
+        leaving.classList.remove("is-active");
+        leaving.classList.add("is-leaving");
+        words[to].classList.add("is-active");
+        index = to;
+        setTimeout(function () { leaving.classList.remove("is-leaving"); }, 800);
+      }
+      function schedule() {
+        clearInterval(timer);
+        timer = null;
+        if (inView && !document.hidden) timer = setInterval(next, 2800);
+      }
+
+      fit();
+      window.addEventListener("resize", debounce(fit, 150));
+      document.addEventListener("visibilitychange", schedule);
+      if (canObserve()) {
+        new IntersectionObserver(function (entries) {
+          inView = entries[0].isIntersecting;
+          schedule();
+        }).observe(rotator);
+      }
+      schedule();
+    });
+  }
+
+  // Numbers count up the first time they scroll into view. The final text is restored exactly.
+  function countUp(el) {
+    var text = el.textContent.trim();
+    var match = text.match(/^([^\d]*)(\d[\d,]*(?:\.\d+)?)(.*)$/);
+    if (!match) return;
+    var target = parseFloat(match[2].replace(/,/g, ""));
+    if (!target) return;
+    var decimals = (match[2].split(".")[1] || "").length;
+    var commas = match[2].indexOf(",") !== -1;
+    var start = null;
+    // Screen readers get the final number; only the visible copy counts.
+    var shown = document.createElement("span");
+    var spoken = document.createElement("span");
+    shown.setAttribute("aria-hidden", "true");
+    spoken.className = "sr-only";
+    spoken.textContent = text;
+    el.textContent = "";
+    el.appendChild(shown);
+    el.appendChild(spoken);
+    function format(value) {
+      var out = value.toFixed(decimals);
+      if (commas) out = out.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      return match[1] + out + match[3];
+    }
+    function frame(now) {
+      if (start === null) start = now;
+      var t = Math.min(1, (now - start) / 1400);
+      if (t < 1) {
+        shown.textContent = format(target * (1 - Math.pow(1 - t, 3)));
+        requestAnimationFrame(frame);
+      } else {
+        el.textContent = text;
+      }
+    }
+    shown.textContent = format(0);
+    requestAnimationFrame(frame);
+  }
+
+  function initCountUp() {
+    var items = $$("[data-count-up], .kpi-value");
+    if (!items.length || reducedMotion() || !canObserve()) return;
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        observer.unobserve(entry.target);
+        countUp(entry.target);
+      });
+    }, { threshold: 0.6 });
+    items.forEach(function (el) { observer.observe(el); });
+  }
+
+  // Tabs (treatment explorer). Without JavaScript the tabs are links to stacked panels.
+  function initTabs() {
+    $$("[data-tabs]").forEach(function (wrap) {
+      var list = $("[data-tablist]", wrap);
+      var tabs = $$("[data-tab]", wrap);
+      var panels = $$("[data-tab-panel]", wrap);
+      if (!list || tabs.length < 2 || tabs.length !== panels.length) return;
+
+      list.setAttribute("role", "tablist");
+      tabs.forEach(function (tab, i) {
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-controls", panels[i].id);
+        panels[i].setAttribute("role", "tabpanel");
+        panels[i].setAttribute("aria-labelledby", tab.id);
+        panels[i].setAttribute("tabindex", "0");
+      });
+
+      function select(index, focus) {
+        tabs.forEach(function (tab, i) {
+          var on = i === index;
+          tab.setAttribute("aria-selected", on ? "true" : "false");
+          tab.setAttribute("tabindex", on ? "0" : "-1");
+          panels[i].hidden = !on;
+        });
+        if (focus) tabs[index].focus();
+        var tab = tabs[index];
+        var left = tab.offsetLeft - list.offsetLeft;
+        if (left < list.scrollLeft || left + tab.offsetWidth > list.scrollLeft + list.clientWidth) {
+          list.scrollTo({ left: Math.max(0, left - 16), behavior: smooth() });
+        }
+      }
+
+      tabs.forEach(function (tab, i) {
+        tab.addEventListener("click", function (e) {
+          e.preventDefault();
+          select(i, false);
+        });
+        tab.addEventListener("keydown", function (e) {
+          var to = null;
+          if (e.key === "ArrowRight" || e.key === "ArrowDown") to = (i + 1) % tabs.length;
+          else if (e.key === "ArrowLeft" || e.key === "ArrowUp") to = (i - 1 + tabs.length) % tabs.length;
+          else if (e.key === "Home") to = 0;
+          else if (e.key === "End") to = tabs.length - 1;
+          if (to === null) return;
+          e.preventDefault();
+          select(to, true);
+        });
+        // Start loading a panel's photo as soon as the pointer heads for its tab.
+        tab.addEventListener("pointerenter", function () {
+          var img = $("img[loading='lazy']", panels[i]);
+          if (img) img.loading = "eager";
+        }, { once: true });
+      });
+
+      var start = 0;
+      panels.forEach(function (panel, i) { if ("#" + panel.id === location.hash) start = i; });
+      select(start, false);
+      wrap.classList.add("is-ready");
+    });
+  }
+
+  // Before / after slider: drag anywhere on the photo, or use the arrow keys on the hidden range.
+  function initCompare() {
+    $$("[data-compare]").forEach(function (frame) {
+      var range = $("[data-compare-range]", frame);
+      var touched = false;
+      var drag = null;
+
+      function set(value) {
+        var pos = Math.max(0, Math.min(100, value));
+        frame.style.setProperty("--pos", pos.toFixed(2) + "%");
+        frame.classList.toggle("hide-before", pos < 16);
+        frame.classList.toggle("hide-after", pos > 84);
+        if (range) {
+          range.value = Math.round(pos);
+          range.setAttribute("aria-valuetext", Math.round(pos) + "% before, " + (100 - Math.round(pos)) + "% after");
+        }
+      }
+      function fromPointer(e) {
+        var rect = frame.getBoundingClientRect();
+        return ((e.clientX - rect.left) / rect.width) * 100;
+      }
+
+      frame.addEventListener("pointerdown", function (e) {
+        if (e.button !== 0) return;
+        touched = true;
+        drag = { id: e.pointerId, touch: e.pointerType !== "mouse" };
+        frame.setPointerCapture(e.pointerId);
+        frame.classList.add("is-dragging");
+        if (!drag.touch) set(fromPointer(e)); // on touch, wait for movement so a scroll gesture doesn't jump it
+        if (range) range.focus({ preventScroll: true });
+      });
+      frame.addEventListener("pointermove", function (e) {
+        if (drag && drag.id === e.pointerId) set(fromPointer(e));
+      });
+      function end() {
+        drag = null;
+        frame.classList.remove("is-dragging");
+      }
+      frame.addEventListener("pointerup", end);
+      frame.addEventListener("pointercancel", end);
+      frame.addEventListener("lostpointercapture", end);
+      if (range) {
+        range.addEventListener("input", function () {
+          touched = true;
+          set(parseFloat(range.value));
+        });
+      }
+      set(50);
+
+      // One gentle sweep the first time it comes into view, so it reads as draggable.
+      if (reducedMotion() || !canObserve()) return;
+      var observer = new IntersectionObserver(function (entries) {
+        if (!entries[0].isIntersecting) return;
+        observer.disconnect();
+        setTimeout(function () { if (!touched) sweep(); }, 450);
+      }, { threshold: 0.6 });
+      observer.observe(frame);
+
+      function sweep() {
+        var keys = [[0, 50], [0.32, 30], [0.68, 68], [1, 50]];
+        var start = null;
+        function step(now) {
+          if (touched) return;
+          if (start === null) start = now;
+          var t = Math.min(1, (now - start) / 1900);
+          for (var k = 1; k < keys.length; k++) {
+            if (t <= keys[k][0]) {
+              var a = keys[k - 1], b = keys[k];
+              var local = (t - a[0]) / (b[0] - a[0]);
+              var eased = local < 0.5 ? 2 * local * local : 1 - Math.pow(-2 * local + 2, 2) / 2;
+              set(a[1] + (b[1] - a[1]) * eased);
+              break;
+            }
+          }
+          if (t < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      }
+    });
+  }
+
+  // Reviews: one at a time, auto-advancing with a pause button. Stops on hover, focus,
+  // when off screen, in a background tab, and for reduced motion.
+  function initQuotes() {
+    $$("[data-quotes]").forEach(function (wrap) {
+      var quotes = $$("[data-quote]", wrap);
+      var stage = $("[data-quotes-stage]", wrap);
+      var controls = $("[data-quotes-controls]", wrap);
+      if (quotes.length < 2 || !stage || !controls) return;
+      var progress = $("[data-quotes-progress]", wrap);
+      var toggle = $("[data-quotes-toggle]", wrap);
+      var counter = $("[data-quotes-index]", wrap);
+      var DELAY = 7000;
+      var index = 0, timer = null;
+      var paused = reducedMotion(), hovering = false, focused = false, inView = false;
+
+      controls.hidden = false;
+      stage.setAttribute("aria-roledescription", "carousel");
+      stage.setAttribute("aria-label", "Patient reviews");
+      quotes.forEach(function (quote, i) {
+        quote.setAttribute("role", "group");
+        quote.setAttribute("aria-roledescription", "slide");
+        quote.setAttribute("aria-label", (i + 1) + " of " + quotes.length);
+      });
+      wrap.style.setProperty("--quote-ms", DELAY + "ms");
+
+      function running() { return !paused && !hovering && !focused && inView && !document.hidden; }
+      function restart() {
+        clearTimeout(timer);
+        if (progress) {
+          progress.hidden = paused;
+          progress.classList.remove("is-running");
+        }
+        if (!running()) return;
+        if (progress) {
+          void progress.offsetWidth; // restart the CSS animation
+          progress.classList.add("is-running");
+        }
+        timer = setTimeout(function () { show(index + 1); }, DELAY);
+      }
+      function show(i) {
+        index = (i + quotes.length) % quotes.length;
+        quotes.forEach(function (quote, k) { quote.classList.toggle("is-active", k === index); });
+        if (counter) counter.textContent = index + 1;
+        restart();
+      }
+      function setPaused(value) {
+        paused = value;
+        if (toggle) {
+          toggle.classList.toggle("is-paused", paused);
+          toggle.setAttribute("aria-label", paused ? "Play the reviews" : "Pause the reviews");
+        }
+        stage.setAttribute("aria-live", paused ? "polite" : "off");
+        restart();
+      }
+
+      $("[data-quotes-prev]", wrap).addEventListener("click", function () { show(index - 1); });
+      $("[data-quotes-next]", wrap).addEventListener("click", function () { show(index + 1); });
+      if (toggle) toggle.addEventListener("click", function () { setPaused(!paused); });
+      wrap.addEventListener("mouseenter", function () { hovering = true; restart(); });
+      wrap.addEventListener("mouseleave", function () { hovering = false; restart(); });
+      wrap.addEventListener("focusin", function () { focused = true; restart(); });
+      wrap.addEventListener("focusout", function (e) {
+        if (!wrap.contains(e.relatedTarget)) { focused = false; restart(); }
+      });
+      document.addEventListener("visibilitychange", restart);
+
+      var touchX = null;
+      stage.addEventListener("touchstart", function (e) { touchX = e.touches[0].clientX; }, { passive: true });
+      stage.addEventListener("touchend", function (e) {
+        if (touchX === null) return;
+        var dx = e.changedTouches[0].clientX - touchX;
+        touchX = null;
+        if (Math.abs(dx) > 40) show(index + (dx < 0 ? 1 : -1));
+      });
+
+      if (canObserve()) {
+        new IntersectionObserver(function (entries) {
+          inView = entries[0].isIntersecting;
+          restart();
+        }, { threshold: 0.35 }).observe(stage);
+      }
+      wrap.classList.add("is-ready");
+      setPaused(paused);
+      show(0);
+    });
+  }
+
+  // Studio gallery: arrows, drag to scroll with a mouse, and a lightbox with keyboard support.
+  function initGallery() {
+    $$("[data-gallery]").forEach(function (gallery) {
+      var track = $("[data-gallery-track]", gallery);
+      if (!track) return;
+      var section = gallery.closest("section") || document;
+      var nav = $("[data-gallery-nav]", section);
+      var prev = $("[data-gallery-prev]", section);
+      var next = $("[data-gallery-next]", section);
+      var links = $$("[data-lightbox]", gallery);
+
+      function updateNav() {
+        var max = track.scrollWidth - track.clientWidth - 2;
+        if (prev) prev.disabled = track.scrollLeft <= 2;
+        if (next) next.disabled = track.scrollLeft >= max;
+      }
+      if (nav) nav.hidden = false;
+      if (prev) prev.addEventListener("click", function () { track.scrollBy({ left: -track.clientWidth * 0.75, behavior: smooth() }); });
+      if (next) next.addEventListener("click", function () { track.scrollBy({ left: track.clientWidth * 0.75, behavior: smooth() }); });
+      track.addEventListener("scroll", debounce(updateNav, 60), { passive: true });
+      window.addEventListener("resize", debounce(updateNav, 150));
+      updateNav();
+
+      var drag = null;
+      track.addEventListener("dragstart", function (e) { e.preventDefault(); });
+      track.addEventListener("pointerdown", function (e) {
+        if (e.pointerType === "mouse" && e.button === 0) drag = { x: e.clientX, left: track.scrollLeft, moved: false };
+      });
+      window.addEventListener("pointermove", function (e) {
+        if (!drag) return;
+        var dx = e.clientX - drag.x;
+        if (!drag.moved && Math.abs(dx) > 6) {
+          drag.moved = true;
+          track.classList.add("is-dragging");
+        }
+        if (drag.moved) track.scrollLeft = drag.left - dx;
+      });
+      window.addEventListener("pointerup", function () {
+        if (!drag) return;
+        var moved = drag.moved;
+        drag = null;
+        if (!moved) return;
+        // The click that ends a drag must not open the photo.
+        var swallow = function (e) { e.preventDefault(); e.stopPropagation(); };
+        track.addEventListener("click", swallow, true);
+        setTimeout(function () {
+          track.removeEventListener("click", swallow, true);
+          track.classList.remove("is-dragging");
+        }, 0);
+      });
+
+      var dialog = $("[data-lightbox-dialog]", section);
+      if (!dialog || typeof dialog.showModal !== "function" || !links.length) return;
+      var img = $("[data-lightbox-img]", dialog);
+      var caption = $("[data-lightbox-caption]", dialog);
+      var current = 0, opener = null;
+
+      function open(i) {
+        current = (i + links.length) % links.length;
+        var link = links[current];
+        var thumb = $("img", link);
+        img.classList.remove("is-swapping");
+        void img.offsetWidth;
+        img.classList.add("is-swapping");
+        img.src = link.getAttribute("href");
+        img.alt = thumb ? thumb.alt : "";
+        caption.textContent = link.getAttribute("data-caption") || "";
+        if (!dialog.open) dialog.showModal();
+      }
+      links.forEach(function (link, i) {
+        link.addEventListener("click", function (e) {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          opener = link;
+          open(i);
+        });
+      });
+      $("[data-lightbox-prev]", dialog).addEventListener("click", function () { open(current - 1); });
+      $("[data-lightbox-next]", dialog).addEventListener("click", function () { open(current + 1); });
+      $("[data-lightbox-close]", dialog).addEventListener("click", function () { dialog.close(); });
+      dialog.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowLeft") { e.preventDefault(); open(current - 1); }
+        else if (e.key === "ArrowRight") { e.preventDefault(); open(current + 1); }
+      });
+      dialog.addEventListener("click", function (e) { if (e.target === dialog) dialog.close(); });
+      dialog.addEventListener("close", function () { if (opener) opener.focus(); });
+    });
+  }
+
+  // "Open now" labels, kept current in the clinic's own time zone.
+  function initOpenStatus() {
+    var labels = $$("[data-open-status]");
+    var source = $("#clinic-clock");
+    if (!labels.length || !source || !window.Intl) return;
+    var clock, formatter;
+    try {
+      clock = JSON.parse(source.textContent);
+      formatter = new Intl.DateTimeFormat("en-US", {
+        timeZone: clock.timeZone, weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23"
+      });
+    } catch (err) {
+      return;
+    }
+    var SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    var NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+    function now() {
+      var parts = {};
+      formatter.formatToParts(new Date()).forEach(function (part) { parts[part.type] = part.value; });
+      return { day: SHORT.indexOf(parts.weekday), minutes: (parseInt(parts.hour, 10) % 24) * 60 + parseInt(parts.minute, 10) };
+    }
+    function status() {
+      var at = now();
+      var today = clock.hours[String(at.day)];
+      if (today && toMinutes(today[0]) <= at.minutes && at.minutes < toMinutes(today[1])) {
+        return { open: true, text: "Open now · closes at " + timeLabel(toMinutes(today[1])) };
+      }
+      for (var offset = 0; offset < 8; offset++) {
+        var day = (at.day + offset) % 7;
+        var hours = clock.hours[String(day)];
+        if (!hours || (offset === 0 && at.minutes >= toMinutes(hours[0]))) continue;
+        var when = offset === 0 ? "today" : offset === 1 ? "tomorrow" : NAMES[day];
+        return { open: false, text: "Closed now · opens " + when + " at " + timeLabel(toMinutes(hours[0])) };
+      }
+      return { open: false, text: "Closed now" };
+    }
+    function render() {
+      var current = status();
+      labels.forEach(function (label) {
+        label.classList.toggle("is-open", current.open);
+        var text = $("[data-open-text]", label);
+        if (text && text.textContent !== current.text) text.textContent = current.text;
+      });
+    }
+    render();
+    setInterval(render, 60000);
+  }
+
+  // FAQ search: filters the questions, highlights matches and opens answers that match.
+  function initFaq() {
+    var input = $("[data-faq-search]");
+    if (!input) return;
+    var wrap = $("[data-faq-search-wrap]");
+    var items = $$("[data-faq-item]");
+    var empty = $("[data-faq-empty]");
+    var status = $("[data-faq-status]");
+    if (wrap) wrap.hidden = false;
+
+    function unmark(el) {
+      $$("mark", el).forEach(function (mark) {
+        var parent = mark.parentNode;
+        parent.replaceChild(document.createTextNode(mark.textContent), mark);
+        parent.normalize();
+      });
+    }
+    function mark(el, pattern) {
+      var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+      var nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      nodes.forEach(function (node) {
+        var parts = node.nodeValue.split(pattern);
+        if (parts.length < 2) return;
+        var fragment = document.createDocumentFragment();
+        parts.forEach(function (part, i) {
+          if (!part) return;
+          if (i % 2) {
+            var hit = document.createElement("mark");
+            hit.textContent = part;
+            fragment.appendChild(hit);
+          } else {
+            fragment.appendChild(document.createTextNode(part));
+          }
+        });
+        node.parentNode.replaceChild(fragment, node);
+      });
+    }
+
+    input.addEventListener("input", debounce(function () {
+      var term = input.value.trim().toLowerCase();
+      var words = term ? term.split(/\s+/) : [];
+      var pattern = words.length ? new RegExp("(" + words.map(escapeRegExp).join("|") + ")", "gi") : null;
+      var shown = 0;
+      items.forEach(function (item) {
+        unmark(item);
+        if (!words.length) {
+          item.hidden = false;
+          if (item.hasAttribute("data-was-open")) {
+            item.open = item.getAttribute("data-was-open") === "1";
+            item.removeAttribute("data-was-open");
+          }
+          shown++;
+          return;
+        }
+        if (!item.hasAttribute("data-was-open")) item.setAttribute("data-was-open", item.open ? "1" : "0");
+        var text = item.textContent.toLowerCase();
+        var match = words.every(function (word) { return text.indexOf(word) !== -1; });
+        item.hidden = !match;
+        if (!match) return;
+        shown++;
+        var answer = $(".faq-answer", item).textContent.toLowerCase();
+        if (words.some(function (word) { return answer.indexOf(word) !== -1; })) item.open = true;
+        mark(item, pattern);
+      });
+      if (empty) empty.hidden = shown > 0;
+      if (status) {
+        status.textContent = !words.length ? "" : shown === 0 ? "No questions match." :
+          shown + (shown === 1 ? " question matches." : " questions match.");
+      }
+    }, 120));
+  }
+
+  // Treatments page: category chips and a search box filter the price list.
+  function initServiceFilter() {
+    var bar = $("[data-filter-bar]");
+    if (!bar) return;
+    var chips = $$("[data-filter]", bar);
+    var input = $("[data-filter-search]", bar);
+    var searchWrap = $("[data-filter-search-wrap]", bar);
+    var groups = $$("[data-group]");
+    var empty = $("[data-filter-empty]");
+    var status = $("[data-filter-status]");
+    var reset = $("[data-filter-reset]");
+    var list = $("#treatment-list");
+    var active = "all";
+    if (searchWrap) searchWrap.hidden = false;
+    chips.forEach(function (chip) { chip.setAttribute("role", "button"); });
+
+    function scrollToList() {
+      if (!list) return;
+      var top = list.getBoundingClientRect().top + window.scrollY - bar.offsetHeight - 72;
+      if (Math.abs(window.scrollY - top) > 4 && window.scrollY > top - 40) window.scrollTo({ top: top, behavior: smooth() });
+    }
+    function apply() {
+      var words = (input ? input.value : "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+      var count = 0;
+      groups.forEach(function (group) {
+        var inCategory = active === "all" || group.getAttribute("data-group") === active;
+        var visible = 0;
+        $$("[data-service]", group).forEach(function (row) {
+          var text = row.getAttribute("data-search") || "";
+          var ok = inCategory && words.every(function (word) { return text.indexOf(word) !== -1; });
+          row.hidden = !ok;
+          if (ok) visible++;
+        });
+        group.hidden = visible === 0;
+        count += visible;
+      });
+      chips.forEach(function (chip) {
+        var on = chip.getAttribute("data-filter") === active;
+        chip.classList.toggle("is-active", on);
+        chip.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      if (empty) empty.hidden = count > 0;
+      if (status) status.textContent = count + (count === 1 ? " treatment shown." : " treatments shown.");
+    }
+    function choose(value) {
+      active = value;
+      apply();
+      if (history.replaceState) history.replaceState(null, "", value === "all" ? location.pathname + location.search : "#" + value);
+    }
+
+    chips.forEach(function (chip) {
+      chip.addEventListener("click", function (e) {
+        e.preventDefault();
+        choose(chip.getAttribute("data-filter"));
+        scrollToList();
+      });
+      chip.addEventListener("keydown", function (e) {
+        if (e.key === " ") { e.preventDefault(); chip.click(); }
+      });
+    });
+    if (input) input.addEventListener("input", debounce(apply, 120));
+    if (reset) {
+      reset.addEventListener("click", function () {
+        if (input) input.value = "";
+        choose("all");
+        if (input) input.focus();
+      });
+    }
+
+    var hash = location.hash.slice(1);
+    var linked = chips.some(function (chip) { return chip.getAttribute("data-filter") === hash && hash !== "all"; });
+    if (linked) active = hash;
+    apply();
+    if (linked) requestAnimationFrame(function () {
+      if (!list) return;
+      window.scrollTo({ top: list.getBoundingClientRect().top + window.scrollY - bar.offsetHeight - 72 });
+    });
+  }
+
+  // Team page: pick a day to see who works then; the profiles below follow along.
+  function initWhosIn() {
+    var box = $("[data-whos-in]");
+    if (!box) return;
+    var radios = $$("input[name='whos-in-day']", box);
+    var rows = $$("li[data-days]", box);
+    var profiles = $$(".profile[data-days]");
+
+    function works(el, day) { return (el.getAttribute("data-days") || "").split(",").indexOf(day) !== -1; }
+    function update(highlight) {
+      var checked = radios.filter(function (radio) { return radio.checked; })[0];
+      radios.forEach(function (radio) { radio.closest(".day-chip").classList.toggle("is-checked", radio.checked); });
+      if (!checked) return;
+      var day = checked.value;
+      rows.forEach(function (row) { row.hidden = !works(row, day); });
+      if (!highlight) return;
+      profiles.forEach(function (profile) {
+        var on = works(profile, day);
+        profile.classList.toggle("is-dimmed", !on);
+        profile.classList.toggle("is-match", on);
+      });
+    }
+    radios.forEach(function (radio) { radio.addEventListener("change", function () { update(true); }); });
+    update(false);
+  }
+
+  // Booking page: the summary card shows a photo for the chosen treatment's category.
+  function initSummaryPhoto() {
+    var box = $("[data-summary-photo]");
+    var form = $("[data-booking]");
+    if (!box || !form) return;
+    var img = $("[data-summary-photo-img]", box);
+    var tag = $("[data-summary-photo-tag]", box);
+
+    function update() {
+      var input = $("input[name='service']:checked", form);
+      var src = input && input.getAttribute("data-photo");
+      if (!src) { box.hidden = true; return; }
+      if (tag) tag.textContent = input.getAttribute("data-category") || "";
+      if (img.getAttribute("src") === src) { box.hidden = false; return; }
+      img.classList.add("is-swapping");
+      var preload = new Image();
+      preload.onload = preload.onerror = function () {
+        img.src = src;
+        box.hidden = false;
+        requestAnimationFrame(function () { img.classList.remove("is-swapping"); });
+      };
+      preload.src = src;
+    }
+    form.addEventListener("change", function (e) { if (e.target.name === "service") update(); });
+    update();
+  }
+
+  // Booking confirmed: a short burst of confetti in the clinic's colors, once per booking.
+  function initCelebrate() {
+    var card = $("[data-celebrate]");
+    if (!card || reducedMotion()) return;
+    var key = "celebrated:" + location.pathname;
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch (err) { /* private mode: celebrate anyway */ }
+
+    var canvas = document.createElement("canvas");
+    var ctx = canvas.getContext && canvas.getContext("2d");
+    if (!ctx) return;
+    canvas.className = "confetti";
+    canvas.setAttribute("aria-hidden", "true");
+    document.body.appendChild(canvas);
+    var ratio = Math.min(window.devicePixelRatio || 1, 2);
+    var width = window.innerWidth, height = window.innerHeight;
+    canvas.width = width * ratio;
+    canvas.height = height * ratio;
+    ctx.scale(ratio, ratio);
+
+    var origin = ($(".confirm-icon", card) || card).getBoundingClientRect();
+    var ox = origin.left + origin.width / 2, oy = origin.top + origin.height / 2;
+    var colors = ["#1f4d40", "#2f6f5e", "#b7834d", "#e8c48f", "#d4e5dc", "#f2e2cc"];
+    var pieces = [];
+    for (var i = 0; i < 150; i++) {
+      var angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.4;
+      var speed = 6 + Math.random() * 10;
+      pieces.push({
+        x: ox, y: oy, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        size: 6 + Math.random() * 6, spin: (Math.random() - 0.5) * 0.35, turn: Math.random() * Math.PI,
+        color: colors[i % colors.length], round: Math.random() < 0.3
+      });
+    }
+    var start = null, DURATION = 2800;
+    function frame(now) {
+      if (start === null) start = now;
+      var t = now - start;
+      ctx.clearRect(0, 0, width, height);
+      ctx.globalAlpha = t > DURATION - 800 ? Math.max(0, (DURATION - t) / 800) : 1;
+      pieces.forEach(function (p) {
+        p.vy += 0.3;
+        p.vx *= 0.986;
+        p.vy *= 0.986;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.turn += p.spin;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.turn);
+        ctx.fillStyle = p.color;
+        if (p.round) {
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.66);
+        }
+        ctx.restore();
+      });
+      if (t < DURATION) requestAnimationFrame(frame);
+      else canvas.remove();
+    }
+    setTimeout(function () { requestAnimationFrame(frame); }, 450);
+  }
+
+  function run(fn) {
+    try {
+      fn();
+      return true;
+    } catch (err) {
+      if (window.console) console.error(err);
+      return false;
+    }
+  }
+
+  // Photos and reveals are prepared before .fx switches their hidden states on.
+  if (run(initPhotos) && run(initReveal)) docEl.classList.add("fx");
+  [
+    initScrollUI, initSpotlight, initTilt, initParallax, initScrollFades, initRotator, initCountUp, initTabs, initCompare,
+    initQuotes, initGallery, initOpenStatus, initFaq, initServiceFilter, initWhosIn, initSummaryPhoto, initCelebrate
+  ].forEach(run);
 })();

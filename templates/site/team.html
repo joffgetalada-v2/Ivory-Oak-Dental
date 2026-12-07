@@ -1,17 +1,42 @@
 {% extends "site/base.html" %}{% load clinic_tags %}
 {% block title %}Our dentists · {{ CLINIC.name }}{% endblock %}
 {% block content %}
-<section class="page-hero">
-  <div class="container">
-    <p class="eyebrow">Our dentists</p>
-    <h1 class="display-sm">A small team that gets to know you</h1>
-    <p class="lead">Four dentists, each with their own speciality, sharing one goal: care you actually look forward to.</p>
+<section class="page-hero page-hero-split">
+  <div class="container page-hero-grid">
+    <div class="page-hero-copy">
+      <p class="eyebrow rise" style="--d: 0">Our dentists</p>
+      <h1 class="display-sm rise" style="--d: 1">A small team that gets to know you</h1>
+      <p class="lead rise" style="--d: 2">Four dentists, each with their own speciality, sharing one goal: care you actually look forward to.</p>
+    </div>
+
+    <div class="whos-in rise" style="--d: 2" data-whos-in>
+      <p class="whos-in-title" id="whos-in-title">{% icon 'calendar' 17 %} Who's in on…</p>
+      <div class="day-picker" role="radiogroup" aria-labelledby="whos-in-title">
+        {% for day in days %}
+        <label class="day-chip{% if not day.open %} is-closed{% endif %}">
+          <input type="radio" name="whos-in-day" value="{{ day.index }}"{% if day.index == selected_day %} checked{% endif %}{% if not day.open %} disabled{% endif %} data-day-name="{{ day.name }}">
+          <span class="day-chip-name">{{ day.short }}</span>
+          <span class="day-chip-note">{% if day.index == today_index %}Today{% elif not day.open %}Closed{% else %}&nbsp;{% endif %}</span>
+        </label>
+        {% endfor %}
+      </div>
+      <ul class="whos-in-list" aria-live="polite">
+        {% for member in team %}{% with dentist=member.dentist %}
+        <li data-days="{{ dentist.working_days }}"{% if selected_day not in dentist.working_days_list %} hidden{% endif %}>
+          <span class="avatar avatar-sm" style="--av: {{ dentist.color }}" aria-hidden="true">{{ dentist.initials }}</span>
+          <span class="whos-in-name"><strong>{{ dentist.full_name }}</strong><span>{{ dentist.title }}</span></span>
+          <span class="whos-in-hours">{{ dentist.start_time|time:"g:i A" }} – {{ dentist.end_time|time:"g:i A" }}</span>
+        </li>
+        {% endwith %}{% endfor %}
+      </ul>
+    </div>
   </div>
 </section>
+
 <section class="section section-tight">
-  <div class="container stack-lg">
-    {% for dentist in dentists %}
-    <article class="profile">
+  <div class="container stack-lg" data-reveal-group>
+    {% for member in team %}{% with dentist=member.dentist %}
+    <article class="profile" id="dentist-{{ dentist.pk }}" data-days="{{ dentist.working_days }}">
       <span class="avatar avatar-2xl" style="--av: {{ dentist.color }}">{{ dentist.initials }}</span>
       <div class="profile-body">
         <p class="eyebrow">{{ dentist.title }}</p>
@@ -22,15 +47,21 @@
         </ul>
       </div>
       <div class="profile-side">
+        <p class="team-status is-{{ member.status.0 }}"><span class="open-dot" aria-hidden="true"></span>{{ member.status.1 }}</p>
+        <div>
+          <p class="sr-only">Works {{ dentist.working_days_display }}</p>
+          <ol class="week week-lg" aria-hidden="true">
+            {% for letter, name, on in dentist|week %}<li{% if on %} class="is-on"{% endif %} title="{{ name }}">{{ letter }}</li>{% endfor %}
+          </ol>
+        </div>
         <dl class="mini-dl">
-          <div><dt>Works</dt><dd>{{ dentist.working_days_display }}</dd></div>
           <div><dt>Hours</dt><dd>{{ dentist.start_time|time:"g:i A" }} – {{ dentist.end_time|time:"g:i A" }}</dd></div>
           <div><dt>Experience</dt><dd>{{ dentist.years_experience }} years</dd></div>
         </dl>
         <a class="btn btn-primary" href="{% url 'clinic:book' %}?dentist={{ dentist.pk }}">{% icon 'calendar-plus' 16 %} Book with {{ dentist.first_name }}</a>
       </div>
     </article>
-    {% endfor %}
+    {% endwith %}{% endfor %}
   </div>
 </section>
 {% endblock %}

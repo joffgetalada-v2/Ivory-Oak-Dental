@@ -10,6 +10,7 @@ urlpatterns = [
     path("", public.home, name="home"),
     path("services/", public.services, name="services"),
     path("team/", public.team, name="team"),
+    path("credits/", public.credits, name="credits"),
     path("book/", public.book, name="book"),
     path("book/slots/", public.booking_slots, name="booking_slots"),
     path("book/confirmed/<str:reference>/", public.booking_confirmed, name="booking_confirmed"),

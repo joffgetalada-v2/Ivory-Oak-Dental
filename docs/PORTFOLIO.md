@@ -10,8 +10,8 @@ The portfolio's "More builds and concepts" cards show a platform, client, countr
 | Client | Concept build |
 | Platform | Django |
 | Country | Concept (fictional clinic) |
-| Live site | `https://<your-project>.vercel.app` (the URL Vercel gives the deployment) |
-| Summary | Django site for a dental clinic, with online booking against live availability and a staff dashboard for patients, appointments and the day's calendar. |
+| Live site | https://ivory-oak-dental-taupe.vercel.app/ |
+| Summary | Interactive Django site for a dental clinic, with online booking against live availability and a staff dashboard for patients, appointments and the day's calendar. |
 | Tags | Python, Django, PostgreSQL, JavaScript |
 | Why it matters | Patients book a free time themselves, and the front desk confirms, reschedules and checks them in from one screen. |
 
@@ -37,10 +37,10 @@ Adjust the field names to match the portfolio's data file:
   client: "Concept build",
   platform: "Django",
   country: "Concept",
-  url: "https://<your-project>.vercel.app",
+  url: "https://ivory-oak-dental-taupe.vercel.app/",
   image: "/works/sites/ivory-oak-dental.webp",
   summary:
-    "Django site for a dental clinic, with online booking against live availability and a staff dashboard for patients, appointments and the day's calendar.",
+    "Interactive Django site for a dental clinic, with online booking against live availability and a staff dashboard for patients, appointments and the day's calendar.",
   tags: ["Python", "Django", "PostgreSQL", "JavaScript"],
   whyItMatters:
     "Patients book a free time themselves, and the front desk confirms, reschedules and checks them in from one screen.",
@@ -53,7 +53,8 @@ Adjust the field names to match the portfolio's data file:
 - **Front-desk workflow.** Online requests arrive as pending. Staff confirm, check in and complete visits in one click, without a page reload.
 - **Full patient records.** Add, edit, search as you type, archive and restore, delete, and export to CSV.
 - **Serverless-friendly.** It runs on Vercel with no database setup: each instance builds and seeds its own SQLite demo database on start. Add Postgres for persistent data.
-- **Tested.** 94 automated tests cover scheduling rules, the booking flow, the dashboard and the demo data.
+- **Interactive without a framework.** A treatment explorer, a before/after slider, auto-playing reviews, a gallery viewer, a searchable FAQ and filters, all in plain JavaScript on top of pages that work without it. Motion switches off for visitors who prefer reduced motion.
+- **Tested.** 118 automated tests cover scheduling rules, the booking flow, the dashboard, the photos and the demo data.
 
 ## Demo access
 

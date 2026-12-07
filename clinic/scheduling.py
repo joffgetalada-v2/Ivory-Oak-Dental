@@ -54,6 +54,44 @@ def is_open(day: date) -> bool:
     return opening_window(day) is not None
 
 
+WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def opening_rows(today: date | None = None) -> list[dict]:
+    """Opening hours grouped into rows of days with the same hours, such as Monday – Friday."""
+    today = today or timezone.localdate()
+    rows: list[dict] = []
+    for weekday in range(7):
+        hours = settings.CLINIC_OPENING_HOURS.get(weekday)
+        text = f"{time_label(parse_hm(hours[0]))} – {time_label(parse_hm(hours[1]))}" if hours else "Closed"
+        if rows and rows[-1]["hours"] == text and rows[-1]["days"][-1] == weekday - 1:
+            rows[-1]["days"].append(weekday)
+        else:
+            rows.append({"hours": text, "days": [weekday]})
+    for row in rows:
+        first, last = WEEKDAY_NAMES[row["days"][0]], WEEKDAY_NAMES[row["days"][-1]]
+        row["label"] = first if first == last else f"{first} – {last}"
+        row["is_today"] = today.weekday() in row["days"]
+    return rows
+
+
+def open_status(now: datetime | None = None) -> dict:
+    """Whether the clinic is open at ``now`` and when that changes, for the "Open now" label."""
+    now = timezone.localtime(now)
+    today, minutes = now.date(), now.hour * 60 + now.minute
+    window = opening_window(today)
+    if window and window[0] <= minutes < window[1]:
+        return {"open": True, "text": f"Open now · closes at {time_label(window[1])}"}
+    for offset in range(8):
+        day = today + timedelta(days=offset)
+        window = opening_window(day)
+        if not window or (offset == 0 and minutes >= window[0]):
+            continue
+        when = "today" if offset == 0 else "tomorrow" if offset == 1 else WEEKDAY_NAMES[day.weekday()]
+        return {"open": False, "text": f"Closed now · opens {when} at {time_label(window[0])}"}
+    return {"open": False, "text": "Closed now"}
+
+
 def break_windows(day: date) -> list[tuple[int, int]]:
     return [(parse_hm(a), parse_hm(b)) for a, b in settings.CLINIC_BREAKS.get(day.weekday(), [])]
 

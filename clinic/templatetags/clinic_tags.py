@@ -2,8 +2,11 @@ from decimal import Decimal, InvalidOperation
 
 from django import template
 from django.conf import settings
+from django.templatetags.static import static
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+
+from ..photos import PHOTOS
 
 register = template.Library()
 
@@ -64,6 +67,12 @@ ICONS = {
     "external": '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
     "lock": '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
     "badge-check": '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
+    "arrow-up": '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+    "pause": '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
+    "play": '<path d="M6 3.5v17a.5.5 0 0 0 .76.43l14-8.5a.5.5 0 0 0 0-.86l-14-8.5A.5.5 0 0 0 6 3.5Z"/>',
+    "expand": '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/>',
+    "move-horizontal": '<path d="m18 8 4 4-4 4"/><path d="m6 8-4 4 4 4"/><path d="M2 12h20"/>',
+    "camera": '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
 }
 
 AVATAR_TONES = 6
@@ -160,3 +169,46 @@ def percent(value, total):
         return round(float(value) / float(total) * 100) if float(total) else 0
     except (TypeError, ValueError, ZeroDivisionError):
         return 0
+
+
+@register.simple_tag
+def photo(key, sizes="100vw", css_class="", alt=None, priority=False):
+    """Responsive <img> for a photo in ``clinic.photos.PHOTOS``.
+
+    ``alt=""`` marks a decorative use. ``priority`` loads it straight away (the hero);
+    every other photo loads lazily as it nears the viewport.
+    """
+    item = PHOTOS[key]
+    srcset = ", ".join(f"{static(item.path(w))} {w}w" for w, _ in item.sizes)
+    loading = mark_safe('loading="eager" fetchpriority="high"') if priority else mark_safe('loading="lazy"')
+    return format_html(
+        '<img class="{}" src="{}" srcset="{}" sizes="{}" width="{}" height="{}" alt="{}" {} '
+        'decoding="async" style="--focus: {}">',
+        " ".join(name for name in ("photo", css_class) if name),
+        static(item.path(item.sizes[0][0])),
+        srcset,
+        sizes,
+        item.width,
+        item.height,
+        item.alt if alt is None else alt,
+        loading,
+        item.focus,
+    )
+
+
+@register.simple_tag
+def photo_url(key, width=None):
+    """URL of one file of a photo: the largest unless ``width`` is given."""
+    item = PHOTOS[key]
+    return static(item.path(width or item.width))
+
+
+WEEK = [("M", "Monday"), ("T", "Tuesday"), ("W", "Wednesday"), ("T", "Thursday"), ("F", "Friday"),
+        ("S", "Saturday"), ("S", "Sunday")]
+
+
+@register.filter
+def week(dentist):
+    """Monday-to-Sunday list of ``(letter, day name, works that day)`` for a dentist."""
+    days = set(dentist.working_days_list)
+    return [(letter, name, index in days) for index, (letter, name) in enumerate(WEEK)]

@@ -8,13 +8,16 @@ from django.contrib import messages
 from django.db import transaction
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.utils.html import format_html
 from django.views.decorators.http import require_GET, require_http_methods
 
 from .. import scheduling
 from ..forms import BookingForm, ManageBookingForm, find_slot
 from ..models import Appointment, Dentist, Patient, Service
+from ..photos import CATEGORY_PHOTOS, LICENSE_URL, PHOTOS, STUDIO
 from ..templatetags.clinic_tags import price_label
 
 SESSION_BOOKINGS = "my_bookings"
@@ -35,6 +38,24 @@ TESTIMONIALS = [
         "quote": "Cracked a tooth on a Saturday morning and was seen before lunch. Calm, kind and quick.",
         "name": "Elena K.",
         "detail": "Emergency Appointment",
+    },
+    {
+        "quote": "The digital scan for my crown took two minutes. No goop, no gagging, and the crown "
+                 "fitted first time.",
+        "name": "Tomás H.",
+        "detail": "Dental Crowns",
+    },
+    {
+        "quote": "I saw a 3D preview of my teeth before I committed to aligners. Nobody pushed me, and "
+                 "I left with a clear plan and a clear price.",
+        "name": "Aisha R.",
+        "detail": "Clear Aligner Consultation",
+    },
+    {
+        "quote": "I'm a nervous patient. They agreed a hand signal for a break before we started, and "
+                 "I only needed it once.",
+        "name": "Jonas W.",
+        "detail": "Tooth-Colored Fillings",
     },
 ]
 
@@ -79,39 +100,197 @@ def _next_openings(service: Service | None, limit: int = 4):
     return None, []
 
 
+def _treatment_groups(services):
+    """Active services grouped by category, in category order, each with a photo and intro."""
+    groups = []
+    for key, label in Service.Category.choices:
+        items = [s for s in services if s.category == key]
+        if items:
+            photo, intro = CATEGORY_PHOTOS.get(key, ("hero", ""))
+            groups.append(
+                {
+                    "key": key,
+                    "label": label,
+                    "icon": Service.CATEGORY_ICONS.get(key, "tooth"),
+                    "photo": photo,
+                    "intro": intro,
+                    "services": items,
+                }
+            )
+    return groups
+
+
+def _dentist_status(dentist, now):
+    """("in" | "later" | "off", label) for a dentist at ``now``, in clinic time."""
+    today, minutes = now.date(), now.hour * 60 + now.minute
+    days = dentist.working_days_list
+    start, end = scheduling.to_minutes(dentist.start_time), scheduling.to_minutes(dentist.end_time)
+    if today.weekday() in days and scheduling.is_open(today):
+        if minutes < start:
+            return "later", f"In today from {scheduling.time_label(start)}"
+        if minutes < end:
+            return "in", f"In today until {scheduling.time_label(end)}"
+    for offset in range(1, 8):
+        day = today + timedelta(days=offset)
+        if day.weekday() in days and scheduling.is_open(day):
+            return "off", "Back tomorrow" if offset == 1 else f"Back on {scheduling.WEEKDAY_NAMES[day.weekday()]}"
+    return "off", "Not scheduled"
+
+
+def _team(dentists, now):
+    return [{"dentist": d, "status": _dentist_status(d, now)} for d in dentists]
+
+
+def _duration_words(minutes: int) -> str:
+    if minutes % 60:
+        return f"{minutes} minutes"
+    hours = minutes // 60
+    return "an hour" if hours == 1 else f"{hours} hours"
+
+
+def _faqs():
+    phone = settings.CLINIC["phone"]
+    faqs = [
+        (
+            "How do I book an appointment?",
+            format_html(
+                'Choose a treatment, a dentist (or no preference) and a free time on the <a href="{}">booking '
+                "page</a>. It takes about a minute and you don't need an account. Our front desk confirms "
+                "online bookings during opening hours.",
+                reverse("clinic:book"),
+            ),
+        ),
+        (
+            "How far ahead can I book online?",
+            format_html(
+                "Up to {} days ahead. The first online times start {} from now. For anything sooner, call us "
+                "on {}.",
+                settings.ONLINE_BOOKING_HORIZON_DAYS,
+                _duration_words(settings.ONLINE_BOOKING_LEAD_MINUTES),
+                phone,
+            ),
+        ),
+        (
+            "Can I cancel or move my booking?",
+            format_html(
+                'Yes. Open <a href="{}">Manage booking</a> with your booking reference and e-mail to cancel '
+                "online, free of charge, up to {} before your appointment. To move it to another time, call "
+                "us on {}.",
+                reverse("clinic:manage_booking"),
+                _duration_words(settings.ONLINE_CANCEL_CUTOFF_HOURS * 60),
+                phone,
+            ),
+        ),
+        (
+            "Do you see dental emergencies?",
+            format_html(
+                "Yes. We keep time free every day for toothache, swelling and broken teeth. Book an emergency "
+                "appointment online or call {} and we'll fit you in.",
+                phone,
+            ),
+        ),
+        (
+            "I get nervous at the dentist. Can you help?",
+            "Tell us in the notes when you book. We use numbing gel and noise-cancelling headphones, book "
+            "longer appointments and explain each step before we start. You can raise a hand to pause at "
+            "any time.",
+        ),
+        (
+            "Do you treat children?",
+            "Yes. Our pediatric dentist sees children under 14 in short, playful visits, and parents are "
+            "always welcome in the room.",
+        ),
+        (
+            "Do you accept insurance?",
+            "Most insurance plans are welcome. Bring your insurance details to your first visit and we'll "
+            "check your cover before any treatment starts. You pay at the clinic after your visit.",
+        ),
+    ]
+    if settings.DEMO_MODE:
+        faqs.append(
+            (
+                "Is Ivory & Oak a real clinic?",
+                format_html(
+                    "No. It's a fictional clinic, built as a Django portfolio project. Bookings made here are "
+                    'test data and the demo resets regularly. <a href="{}">Open the staff dashboard</a> to '
+                    "see how the front desk handles them.",
+                    reverse("clinic:login"),
+                ),
+            )
+        )
+    return faqs
+
+
+def _plural(count: int, word: str) -> str:
+    return word if count == 1 else word + "s"
+
+
 def home(request):
     services = list(Service.objects.filter(is_active=True))
-    dentists = Dentist.objects.filter(is_active=True).prefetch_related("services")
+    dentists = list(Dentist.objects.filter(is_active=True).prefetch_related("services"))
     checkup = next((s for s in services if s.slug == "check-up-clean"), services[0] if services else None)
     opening_day, openings = _next_openings(checkup)
+    now = timezone.localtime()
+    open_days = sum(1 for hours in settings.CLINIC_OPENING_HOURS.values() if hours)
+    years = sum(d.years_experience or 0 for d in dentists)
+    stats = [
+        (len(services), _plural(len(services), "treatment") + " under one roof"),
+        (len(dentists), _plural(len(dentists), "dentist") + ", each with a speciality"),
+        (years, _plural(years, "year") + " of combined experience"),
+        (open_days, _plural(open_days, "day") + " open every week"),
+    ]
     return render(
         request,
         "site/home.html",
         {
-            "services": services[:6],
             "service_count": len(services),
+            "treatment_groups": _treatment_groups(services),
+            "whitening": next((s for s in services if s.slug == "teeth-whitening"), None),
+            "team": _team(dentists, now),
             "dentists": dentists,
+            "stats": stats,
             "testimonials": TESTIMONIALS,
             "features": FEATURES,
+            "faqs": _faqs(),
+            "studio": STUDIO,
             "hero_service": checkup,
-            "today": timezone.localdate(),
+            "today": now.date(),
             "opening_day": opening_day,
             "openings": openings,
+            "opening_rows": scheduling.opening_rows(now.date()),
+            "open_status": scheduling.open_status(now),
+            "clinic_clock": {
+                "timeZone": settings.TIME_ZONE,
+                "hours": {str(day): hours for day, hours in settings.CLINIC_OPENING_HOURS.items()},
+            },
         },
     )
 
 
 def services(request):
-    items = Service.objects.filter(is_active=True).prefetch_related("dentists")
-    groups = {}
-    for service in items:
-        groups.setdefault(service.get_category_display(), []).append(service)
-    return render(request, "site/services.html", {"groups": groups})
+    items = list(Service.objects.filter(is_active=True).prefetch_related("dentists"))
+    return render(request, "site/services.html", {"groups": _treatment_groups(items), "service_count": len(items)})
 
 
 def team(request):
-    dentists = Dentist.objects.filter(is_active=True).prefetch_related("services")
-    return render(request, "site/team.html", {"dentists": dentists})
+    dentists = list(Dentist.objects.filter(is_active=True).prefetch_related("services"))
+    now = timezone.localtime()
+    hours = settings.CLINIC_OPENING_HOURS
+    days = [
+        {"index": i, "name": name, "short": name[:3], "open": bool(hours.get(i))}
+        for i, name in enumerate(scheduling.WEEKDAY_NAMES)
+    ]
+    # Start on today, or on the next day the clinic opens.
+    selected = next(((now.weekday() + n) % 7 for n in range(7) if hours.get((now.weekday() + n) % 7)), 0)
+    return render(
+        request,
+        "site/team.html",
+        {"team": _team(dentists, now), "days": days, "selected_day": selected, "today_index": now.weekday()},
+    )
+
+
+def credits(request):
+    return render(request, "site/credits.html", {"photos": PHOTOS.values(), "license_url": LICENSE_URL})
 
 
 # ---------------------------------------------------------------------------

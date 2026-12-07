@@ -1,10 +1,11 @@
 {% extends "site/base.html" %}{% load clinic_tags %}
 {% block title %}Booking received · {{ CLINIC.name }}{% endblock %}
+{% block mobile_cta %}{% endblock %}
 {% block content %}
 <section class="section">
   <div class="container narrow">
-    <div class="confirm-card">
-      <span class="confirm-icon">{% icon 'check' 30 %}</span>
+    <div class="confirm-card" data-celebrate>
+      <span class="confirm-icon"><svg class="check-draw" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path pathLength="1" d="M20 6 9 17l-5-5"/></svg></span>
       <p class="eyebrow">Booking received</p>
       <h1 class="display-sm">You're booked in, {{ appointment.patient.first_name }}!</h1>
       <p class="lead">We've reserved your time. Our front desk confirms new online bookings during opening hours.</p>

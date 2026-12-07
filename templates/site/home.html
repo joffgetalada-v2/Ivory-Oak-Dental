@@ -3,24 +3,39 @@
 <section class="hero">
   <div class="container hero-grid">
     <div class="hero-copy">
-      <p class="eyebrow">{% icon 'map-pin' 14 %} {{ CLINIC.address_line2 }} · Open six days a week</p>
-      <h1 class="display">Calm, modern dentistry for <em>every</em> smile.</h1>
-      <p class="lead">From first check-ups to complete smile makeovers, our team takes the time to listen, explain and look after you. See live availability and book in about a minute.</p>
-      <div class="cluster hero-actions">
-        <a class="btn btn-primary btn-lg" href="{% url 'clinic:book' %}">{% icon 'calendar-plus' 18 %} Book an appointment</a>
-        <a class="btn btn-secondary btn-lg" href="{% url 'clinic:services' %}">Treatments &amp; prices</a>
+      <div class="hero-meta rise" style="--d: 0">
+        <p class="eyebrow">{% icon 'map-pin' 14 %} {{ CLINIC.address_line2 }}</p>
+        <p class="open-pill{% if open_status.open %} is-open{% endif %}" data-open-status><span class="open-dot" aria-hidden="true"></span><span data-open-text>{{ open_status.text }}</span></p>
       </div>
-      <ul class="hero-points">
+      <h1 class="display hero-title rise" style="--d: 1">
+        <span class="sr-only">Calm, modern dentistry for every smile.</span>
+        <span aria-hidden="true">Calm, modern dentistry for
+          <span class="rotator" data-rotator>
+            <span class="rotator-word is-active">every smile.</span>
+            <span class="rotator-word">nervous patients.</span>
+            <span class="rotator-word">little ones.</span>
+            <span class="rotator-word">the whole family.</span>
+          </span>
+        </span>
+      </h1>
+      <p class="lead rise" style="--d: 2">From first check-ups to complete smile makeovers, our team takes the time to listen, explain and look after you. See live availability and book in about a minute.</p>
+      <div class="cluster hero-actions rise" style="--d: 3">
+        <a class="btn btn-primary btn-lg" href="{% url 'clinic:book' %}">{% icon 'calendar-plus' 18 %} Book an appointment</a>
+        <a class="btn btn-secondary btn-lg" href="#treatments">Explore treatments</a>
+      </div>
+      <ul class="hero-points rise" style="--d: 4">
         <li>{% icon 'zap' 16 %} Same-day emergency care</li>
         <li>{% icon 'shield-check' 16 %} Most insurance plans welcome</li>
         <li>{% icon 'heart' 16 %} Kids &amp; nervous patients</li>
       </ul>
     </div>
 
-    <div class="hero-visual">
-      <div class="hero-arch" aria-hidden="true"></div>
+    <div class="hero-visual rise" style="--d: 2" data-tilt>
+      <div class="hero-photo" data-depth="5">
+        {% photo 'hero' sizes="(max-width: 960px) 88vw, 470px" priority=True %}
+      </div>
       {% if hero_service %}
-      <div class="hero-card">
+      <div class="hero-card" data-depth="12">
         <div class="hero-card-head">
           <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>Live availability</span>
           <span class="muted small">{{ hero_service.duration_minutes|duration }}</span>
@@ -44,139 +59,286 @@
         </div>
       </div>
       {% endif %}
-      <div class="float-card float-card-a" aria-hidden="true">
-        <span class="float-icon">{% icon 'calendar-check' 18 %}</span>
-        <div><strong>Booking confirmed</strong><span>Reminder sent the day before</span></div>
-      </div>
-      <div class="float-card float-card-b" aria-hidden="true">
+      <div class="float-card float-card-b" data-depth="20" aria-hidden="true">
         <span class="float-icon float-icon-oak">{% icon 'sparkles' 18 %}</span>
         <div><strong>Unhurried visits</strong><span>Time to ask every question</span></div>
       </div>
     </div>
   </div>
+
+  <div class="container">
+    <dl class="hero-stats" data-reveal-group>
+      {% for value, label in stats %}
+      <div class="stat-item"><dt>{{ label }}</dt><dd data-count-up>{{ value }}</dd></div>
+      {% endfor %}
+    </dl>
+  </div>
 </section>
 
-<section class="section" id="treatments">
+<section class="section explorer-section" id="treatments">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-reveal>
       <div>
         <p class="eyebrow">Treatments</p>
         <h2 class="section-title">Everything your smile needs, under one roof</h2>
       </div>
-      <a class="link-arrow" href="{% url 'clinic:services' %}">All {{ service_count }} treatments {% icon 'arrow-right' 15 %}</a>
+      <a class="link-arrow" href="{% url 'clinic:services' %}">All {{ service_count }} treatments &amp; prices {% icon 'arrow-right' 15 %}</a>
     </div>
-    <div class="grid grid-3">
-      {% for service in services %}
-      <article class="service-card">
-        <span class="service-icon">{% icon service.icon 22 %}</span>
-        <h3>{{ service.name }}</h3>
-        <p>{{ service.summary }}</p>
-        <div class="service-meta">
-          <span>{% icon 'clock' 15 %} {{ service.duration_minutes|duration }}</span>
-          <span class="price">{{ service|price_label }}</span>
+
+    <div class="explorer" data-tabs data-reveal>
+      <div class="explorer-tabs" aria-label="Treatment categories" data-tablist data-scroll-fade>
+        {% for group in treatment_groups %}
+        <a class="explorer-tab" href="#tx-{{ group.key }}" id="tab-{{ group.key }}" data-tab>{% icon group.icon 17 %}<span>{{ group.label }}</span></a>
+        {% endfor %}
+      </div>
+      {% for group in treatment_groups %}
+      <div class="explorer-panel" id="tx-{{ group.key }}" data-tab-panel>
+        <div class="explorer-media">
+          {% photo group.photo sizes="(max-width: 960px) 92vw, 540px" %}
+          <span class="explorer-count">{% icon group.icon 15 %} {{ group.services|length }} treatment{{ group.services|length|pluralize }}</span>
         </div>
-        <a class="stretched-link" href="{% url 'clinic:book' %}?service={{ service.slug }}" aria-label="Book {{ service.name }}"></a>
-      </article>
+        <div class="explorer-body">
+          <h3 class="explorer-title">{{ group.label }}</h3>
+          <p class="explorer-intro">{{ group.intro }}</p>
+          <ul class="explorer-list">
+            {% for service in group.services %}
+            <li>
+              <a class="explorer-item" href="{% url 'clinic:book' %}?service={{ service.slug }}">
+                <span class="explorer-item-main"><strong><span class="sr-only">Book </span>{{ service.name }}</strong><span>{{ service.summary }}</span></span>
+                <span class="explorer-item-meta"><span>{% icon 'clock' 14 %} {{ service.duration_minutes|duration }}</span><span class="price">{{ service|price_label }}</span></span>
+                <span class="explorer-item-go" aria-hidden="true">{% icon 'arrow-right' 16 %}</span>
+              </a>
+            </li>
+            {% endfor %}
+          </ul>
+          <a class="link-arrow" href="{% url 'clinic:services' %}#{{ group.key }}">{{ group.label }}: details &amp; dentists {% icon 'arrow-right' 15 %}</a>
+        </div>
+      </div>
       {% endfor %}
     </div>
   </div>
 </section>
 
-<section class="section section-tint">
-  <div class="container features">
-    <div class="features-intro">
-      <p class="eyebrow">Why Ivory &amp; Oak</p>
-      <h2 class="section-title">Dental care that feels different</h2>
-      <p class="muted">We built our studio around one idea: nobody should feel rushed or nervous at the dentist. Longer appointments, honest advice and modern technology make that possible.</p>
-      <a class="btn btn-secondary" href="{% url 'clinic:team' %}">Meet the team</a>
+<section class="section section-tint why-section">
+  <div class="container why">
+    <div class="why-media" data-reveal="left">
+      <div class="why-photo">{% photo 'care' sizes="(max-width: 960px) 78vw, 400px" %}</div>
+      <div class="why-inset" data-parallax="0.06">{% photo 'tech' sizes="(max-width: 960px) 46vw, 250px" %}</div>
+      {% if hero_service %}<p class="why-badge"><strong>{{ hero_service.duration_minutes }} min</strong><span>for a {{ hero_service.name|lower }}, never rushed</span></p>{% endif %}
     </div>
-    <div class="features-grid">
-      {% for icon_name, title, text in features %}
-      <div class="feature">
-        <span class="feature-icon">{% icon icon_name 20 %}</span>
-        <h3>{{ title }}</h3>
-        <p>{{ text }}</p>
+    <div class="why-copy">
+      <div data-reveal>
+        <p class="eyebrow">Why Ivory &amp; Oak</p>
+        <h2 class="section-title">Dental care that feels different</h2>
+        <p class="lead">We built our studio around one idea: nobody should feel rushed or nervous at the dentist. Longer appointments, honest advice and modern technology make that possible.</p>
       </div>
-      {% endfor %}
+      <ol class="why-list" data-reveal-group>
+        {% for icon_name, title, text in features %}
+        <li class="why-item">
+          <span class="why-icon">{% icon icon_name 20 %}</span>
+          <div><h3>{{ title }}</h3><p>{{ text }}</p></div>
+        </li>
+        {% endfor %}
+      </ol>
+      <a class="btn btn-secondary" href="{% url 'clinic:team' %}" data-reveal>Meet the team {% icon 'arrow-right' 16 %}</a>
     </div>
+  </div>
+</section>
+
+<section class="section compare-section">
+  <div class="container compare-grid">
+    <div class="compare-copy" data-reveal>
+      <p class="eyebrow">Teeth whitening</p>
+      <h2 class="section-title">A brighter smile in about an hour</h2>
+      <p class="lead">In-chair whitening with gum protection and a desensitizing finish, plus a take-home kit to keep your results bright.</p>
+      <ul class="check-list">
+        <li>{% icon 'check' 16 %} Shade check before we start and when we finish</li>
+        <li>{% icon 'check' 16 %} Gum protection and a desensitizing finish</li>
+        <li>{% icon 'check' 16 %} Take-home touch-up kit included</li>
+      </ul>
+      {% if whitening %}
+      <a class="btn btn-primary" href="{% url 'clinic:book' %}?service={{ whitening.slug }}">{% icon 'sparkles' 17 %} Book whitening · {{ whitening|price_label }}</a>
+      {% else %}
+      <a class="btn btn-primary" href="{% url 'clinic:services' %}#cosmetic">See cosmetic treatments</a>
+      {% endif %}
+    </div>
+    <figure class="compare" data-reveal="zoom">
+      <div class="compare-frame" data-compare>
+        <div class="compare-layer">
+          <div class="compare-canvas">{% photo 'smile' sizes="(max-width: 960px) 120vw, 700px" %}</div>
+        </div>
+        <div class="compare-layer compare-before" aria-hidden="true">
+          <div class="compare-canvas">
+            {% photo 'smile' sizes="(max-width: 960px) 120vw, 700px" alt="" %}
+            <svg class="compare-tint" viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
+              <defs><filter id="tint-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.7"/></filter></defs>
+              <polygon filter="url(#tint-soft)" points="48,41 52,37.5 60,35.8 68,35.2 74.5,35.8 76.5,38.5 73.5,43 67.5,46.5 60,48.6 53,49 48.8,47"/>
+            </svg>
+          </div>
+        </div>
+        <span class="compare-tag compare-tag-before" aria-hidden="true">Before</span>
+        <span class="compare-tag compare-tag-after" aria-hidden="true">After</span>
+        <input class="compare-range" type="range" min="0" max="100" value="50" aria-label="Before and after comparison. Share of the picture showing the before image" data-compare-range>
+        <span class="compare-handle" aria-hidden="true"><span class="compare-knob">{% icon 'move-horizontal' 18 %}</span></span>
+      </div>
+      <figcaption class="compare-note">Illustration, not a patient result: both sides are the same photo, with the teeth tinted on the before side. Drag the handle to compare.</figcaption>
+    </figure>
   </div>
 </section>
 
 <section class="section" id="team">
   <div class="container">
-    <div class="section-head">
+    <div class="section-head" data-reveal>
       <div>
         <p class="eyebrow">Our dentists</p>
         <h2 class="section-title">Experienced, gentle and genuinely kind</h2>
       </div>
       <a class="link-arrow" href="{% url 'clinic:team' %}">Full profiles {% icon 'arrow-right' 15 %}</a>
     </div>
-    <div class="grid grid-4">
-      {% for dentist in dentists %}
-      <article class="team-card">
+    <div class="team-grid" data-reveal-group>
+      {% for member in team %}{% with dentist=member.dentist %}
+      <article class="team-card spot">
+        <p class="team-status is-{{ member.status.0 }}"><span class="open-dot" aria-hidden="true"></span>{{ member.status.1 }}</p>
         <span class="avatar avatar-xl" style="--av: {{ dentist.color }}">{{ dentist.initials }}</span>
         <h3>{{ dentist.full_name }}</h3>
         <p class="team-role">{{ dentist.title }}</p>
-        <p class="team-days">{% icon 'calendar' 14 %} {{ dentist.working_days_display }}</p>
+        <p class="sr-only">Works {{ dentist.working_days_display }}</p>
+        <ol class="week" aria-hidden="true">
+          {% for letter, name, on in dentist|week %}<li{% if on %} class="is-on"{% endif %} title="{{ name }}">{{ letter }}</li>{% endfor %}
+        </ol>
+        <p class="team-bio">{{ dentist.bio }}</p>
         <a class="btn btn-soft btn-sm" href="{% url 'clinic:book' %}?dentist={{ dentist.pk }}">Book with {{ dentist.first_name }}</a>
       </article>
+      {% endwith %}{% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section section-tint quotes-section">
+  <div class="container quotes" data-quotes>
+    <div class="quotes-intro" data-reveal>
+      <p class="eyebrow">Kind words</p>
+      <h2 class="section-title">What patients tell us</h2>
+      <p class="tiny muted">Sample reviews for this fictional demo clinic.</p>
+      <div class="quotes-controls" data-quotes-controls hidden>
+        <button type="button" class="btn btn-icon btn-icon-bordered" data-quotes-prev aria-label="Previous review">{% icon 'chevron-left' 18 %}</button>
+        <button type="button" class="btn btn-icon btn-icon-bordered" data-quotes-next aria-label="Next review">{% icon 'chevron-right' 18 %}</button>
+        <button type="button" class="btn btn-icon btn-icon-bordered quotes-toggle" data-quotes-toggle aria-label="Pause the reviews">{% icon 'pause' 15 'icon-pause' %}{% icon 'play' 15 'icon-play' %}</button>
+        <span class="quotes-count" aria-hidden="true"><span data-quotes-index>1</span> / {{ testimonials|length }}</span>
+      </div>
+      <div class="quotes-progress" aria-hidden="true" hidden data-quotes-progress><span></span></div>
+    </div>
+    <div class="quotes-stage" data-quotes-stage data-reveal>
+      {% for t in testimonials %}
+      <figure class="quote" data-quote>
+        <div class="stars" role="img" aria-label="5 out of 5 stars">{% icon 'star' 16 %}{% icon 'star' 16 %}{% icon 'star' 16 %}{% icon 'star' 16 %}{% icon 'star' 16 %}</div>
+        <blockquote>“{{ t.quote }}”</blockquote>
+        <figcaption><span class="quote-avatar" aria-hidden="true">{{ t.name|slice:":1" }}</span><span><strong>{{ t.name }}</strong><span>{{ t.detail }}</span></span></figcaption>
+      </figure>
       {% endfor %}
     </div>
   </div>
 </section>
 
-<section class="section section-tint">
-  <div class="container">
-    <div class="section-head section-head-center">
-      <p class="eyebrow">Kind words</p>
-      <h2 class="section-title">What patients tell us</h2>
+<section class="section gallery-section" aria-labelledby="gallery-title">
+  <div class="container section-head" data-reveal>
+    <div>
+      <p class="eyebrow">Inside the studio</p>
+      <h2 class="section-title" id="gallery-title">Calm rooms, modern equipment</h2>
     </div>
-    <div class="grid grid-3">
-      {% for t in testimonials %}
-      <figure class="quote-card">
-        <div class="stars" aria-label="5 out of 5">{% icon 'star' 15 %}{% icon 'star' 15 %}{% icon 'star' 15 %}{% icon 'star' 15 %}{% icon 'star' 15 %}</div>
-        <blockquote>“{{ t.quote }}”</blockquote>
-        <figcaption><strong>{{ t.name }}</strong><span>{{ t.detail }}</span></figcaption>
-      </figure>
-      {% endfor %}
+    <div class="cluster gallery-nav" data-gallery-nav hidden>
+      <button type="button" class="btn btn-icon btn-icon-bordered" data-gallery-prev aria-label="Scroll photos back">{% icon 'chevron-left' 18 %}</button>
+      <button type="button" class="btn btn-icon btn-icon-bordered" data-gallery-next aria-label="Scroll photos forward">{% icon 'chevron-right' 18 %}</button>
     </div>
-    <p class="tiny muted center">Sample reviews for this fictional demo clinic.</p>
   </div>
+  <div class="gallery" data-gallery data-reveal>
+    <ul class="gallery-track" data-gallery-track tabindex="0" aria-label="Studio photos. Scroll sideways for more.">
+      {% for key, caption in studio %}
+      <li class="gallery-item">
+        <a class="gallery-link" href="{% photo_url key %}" data-lightbox data-caption="{{ caption }}">
+          {% photo key sizes="(max-width: 720px) 75vw, 560px" %}
+          <span class="gallery-zoom" aria-hidden="true">{% icon 'expand' 16 %}</span>
+        </a>
+        <p class="gallery-caption">{{ caption }}</p>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  <dialog class="lightbox" data-lightbox-dialog aria-label="Studio photo">
+    <figure class="lightbox-figure">
+      <img src="data:," alt="" data-lightbox-img>
+      <figcaption data-lightbox-caption></figcaption>
+    </figure>
+    <button type="button" class="lightbox-btn lightbox-close" data-lightbox-close aria-label="Close">{% icon 'x' 22 %}</button>
+    <button type="button" class="lightbox-btn lightbox-prev" data-lightbox-prev aria-label="Previous photo">{% icon 'chevron-left' 24 %}</button>
+    <button type="button" class="lightbox-btn lightbox-next" data-lightbox-next aria-label="Next photo">{% icon 'chevron-right' 24 %}</button>
+  </dialog>
 </section>
 
 <section class="section" id="visit">
   <div class="container visit">
-    <div class="visit-info">
+    <div class="visit-info" data-reveal="left">
       <p class="eyebrow">Visit us</p>
       <h2 class="section-title">Find the studio</h2>
+      <p class="open-pill{% if open_status.open %} is-open{% endif %}" data-open-status><span class="open-dot" aria-hidden="true"></span><span data-open-text>{{ open_status.text }}</span></p>
       <ul class="visit-list">
         <li>{% icon 'map-pin' 18 %}<div><strong>{{ CLINIC.address_line1 }}</strong><span>{{ CLINIC.address_line2 }} · Free parking behind the building</span></div></li>
-        <li>{% icon 'phone' 18 %}<div><strong>{{ CLINIC.phone }}</strong><span>Lines open during clinic hours</span></div></li>
-        <li>{% icon 'mail' 18 %}<div><strong>{{ CLINIC.email }}</strong><span>We reply within one working day</span></div></li>
+        <li>{% icon 'phone' 18 %}<div><strong><a href="tel:{{ CLINIC.phone|cut:' '|cut:'('|cut:')'|cut:'-' }}">{{ CLINIC.phone }}</a></strong><span>Lines open during clinic hours</span></div></li>
+        <li>{% icon 'mail' 18 %}<div><strong><a href="mailto:{{ CLINIC.email }}">{{ CLINIC.email }}</a></strong><span>We reply within one working day</span></div></li>
       </ul>
       <table class="hours">
         <caption class="sr-only">Opening hours</caption>
-        {% for days, hours in CLINIC.hours %}<tr><th scope="row">{{ days }}</th><td>{{ hours }}</td></tr>{% endfor %}
+        {% for row in opening_rows %}<tr{% if row.is_today %} class="is-today"{% endif %}><th scope="row">{{ row.label }}{% if row.is_today %} <span class="today-tag">Today</span>{% endif %}</th><td>{{ row.hours }}</td></tr>{% endfor %}
       </table>
     </div>
-    <div class="map-art" role="img" aria-label="Illustrated map of the Harbor District">
+    <div class="map-art" data-reveal="right" role="img" aria-label="Illustrated map of the {{ CLINIC.address_line2 }}">
       <div class="map-road map-road-1"></div>
       <div class="map-road map-road-2"></div>
       <div class="map-road map-road-3"></div>
       <div class="map-park"></div>
       <div class="map-water"></div>
-      <div class="map-pin">{% icon 'tooth' 20 %}<span>Ivory &amp; Oak</span></div>
+      <div class="map-pin"><span class="map-pulse" aria-hidden="true"></span>{% icon 'tooth' 20 %}<span>{{ CLINIC.short_name }}</span></div>
+    </div>
+  </div>
+  {{ clinic_clock|json_script:"clinic-clock" }}
+</section>
+
+<section class="section section-tint faq-section" id="faq">
+  <div class="container faq">
+    <div class="faq-intro" data-reveal>
+      <p class="eyebrow">Questions</p>
+      <h2 class="section-title">Good to know before you visit</h2>
+      <p class="muted">Can't find your answer? Call us on <a href="tel:{{ CLINIC.phone|cut:' '|cut:'('|cut:')'|cut:'-' }}">{{ CLINIC.phone }}</a>.</p>
+      <div class="faq-search" data-faq-search-wrap hidden>
+        {% icon 'search' 18 %}
+        <label class="sr-only" for="faq-search">Search the questions</label>
+        <input id="faq-search" type="search" placeholder="Search, for example “cancel”" autocomplete="off" data-faq-search>
+      </div>
+      <p class="sr-only" aria-live="polite" data-faq-status></p>
+    </div>
+    <div class="faq-list" data-reveal-group>
+      {% for question, answer in faqs %}
+      <details class="faq-item" data-faq-item>
+        <summary><span class="faq-question">{{ question }}</span><span class="faq-icon" aria-hidden="true"></span></summary>
+        <div class="faq-answer"><p>{{ answer }}</p></div>
+      </details>
+      {% endfor %}
+      <p class="faq-empty" data-faq-empty hidden>No questions match your search. Try another word, or call us on {{ CLINIC.phone }}.</p>
     </div>
   </div>
 </section>
 
-<section class="cta-band">
-  <div class="container cta-inner">
-    <div>
-      <h2>Ready when you are.</h2>
-      <p>Pick a time that suits you. It takes about a minute, and you can cancel online for free.</p>
+<section class="section cta-section">
+  <div class="container">
+    <div class="cta-card" data-reveal="zoom">
+      {% photo 'studio-1' sizes="(max-width: 1180px) 100vw, 1140px" css_class="cta-photo" alt="" %}
+      <div class="cta-content">
+        <h2>Ready when you are.</h2>
+        <p>Pick a time that suits you. It takes about a minute, and you can cancel online for free.</p>
+        {% if openings %}<p class="cta-next">{% icon 'clock' 15 %} Next opening for {{ hero_service.name }}: {% if opening_day == today %}today{% else %}{{ opening_day|date:"l" }}{% endif %} at {{ openings.0.label }}</p>{% endif %}
+      </div>
+      <a class="btn btn-oak btn-lg" href="{% url 'clinic:book' %}">{% icon 'calendar-plus' 18 %} Book an appointment</a>
     </div>
-    <a class="btn btn-oak btn-lg" href="{% url 'clinic:book' %}">{% icon 'calendar-plus' 18 %} Book an appointment</a>
   </div>
 </section>
 {% endblock %}

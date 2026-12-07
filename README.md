@@ -9,7 +9,10 @@ Ivory & Oak is a fictional clinic. All names, phone numbers and e-mail addresses
 ## Features
 
 ### Public website
-- Home, treatments with prices, and team pages.
+- Home, treatments with prices, team and photo credits pages, with photos throughout.
+- Interactive home page: a rotating headline, a live "Open now" label in the clinic's time zone, a treatment explorer with tabs, a before/after whitening slider, auto-playing patient reviews, a photo gallery with a full-screen viewer, and a searchable FAQ.
+- Treatments page: filter by category or search as you type. Team page: pick a day to see who is in.
+- Motion that stays out of the way: content fades in as it scrolls into view, photos tilt with the pointer, cards light up under the cursor, and numbers count up. All of it switches off for visitors who prefer reduced motion, and every page still works without JavaScript.
 - A four-step booking wizard: treatment, dentist (or "no preference"), date and time, then contact details.
 - Live free times that respect opening hours, the lunch break, each dentist's working days, and existing bookings.
 - A booking confirmation page with an "Add to calendar" `.ics` download.
@@ -27,7 +30,8 @@ Ivory & Oak is a fictional clinic. All names, phone numbers and e-mail addresses
 ### Under the hood
 - Django 5.2 LTS, server-rendered templates, and plain JavaScript with no build step.
 - Hand-written CSS that works from small phones to wide desktops.
-- 94 automated tests covering scheduling, booking, the dashboard and the demo data.
+- Responsive WebP photos from Unsplash, lazy-loaded with `srcset`. See [Photo credits](#photo-credits).
+- 118 automated tests covering scheduling, booking, the dashboard, the photos and the demo data.
 
 ## Run it locally
 
@@ -109,6 +113,7 @@ For data that persists, add a Postgres database, for example Neon from the Verce
 config/            settings, URLs, WSGI entry point (Vercel)
 clinic/
   models.py        Service, Dentist, Patient, Appointment
+  photos.py        the site's photos: files, alt text, focal points and credits
   scheduling.py    opening hours, free slots, overlap checks, calendar layout
   forms.py         staff forms and the public booking form
   views/public.py  website, booking wizard, manage booking, .ics
@@ -117,8 +122,8 @@ clinic/
   bootstrap.py     migrate and seed on cold start
   tests/           automated tests
 templates/         site/ (public pages), dashboard/, registration/
-static/            css/app.css, js/app.js, img/
-docs/              screenshots and portfolio notes
+static/            css/app.css, js/app.js, img/ (img/photos/ holds the WebP photos)
+docs/              screenshots, portfolio notes and photo credits
 ```
 
 ## Screenshots
@@ -130,6 +135,10 @@ docs/              screenshots and portfolio notes
 | ![Patients](docs/screenshots/07-patients.png) | ![New appointment](docs/screenshots/12-new-appointment.png) |
 
 More, including mobile views, are in [docs/screenshots](docs/screenshots).
+
+## Photo credits
+
+The photos come from [Unsplash](https://unsplash.com) and are used under the [Unsplash License](https://unsplash.com/license). The site lists every photographer at `/credits/`, and [docs/CREDITS.md](docs/CREDITS.md) has the same list with links to the originals.
 
 ## Notes
 

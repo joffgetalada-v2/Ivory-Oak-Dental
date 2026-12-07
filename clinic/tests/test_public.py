@@ -1,4 +1,4 @@
-from datetime import time, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 from django.conf import settings
@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from clinic.models import Appointment, Patient
+from clinic.views.public import _dentist_status
 
 from .base import ClinicTestCase, upcoming
 
@@ -30,6 +31,34 @@ class PublicPagesTests(ClinicTestCase):
         response = self.client.get(url)
         self.assertEqual(response.context["selected"]["service"], str(self.checkup.pk))
         self.assertEqual(response.context["selected"]["dentist"], str(self.okafor.pk))
+
+    def test_home_has_the_interactive_sections(self):
+        response = self.client.get(reverse("clinic:home"))
+        for marker in ("data-tabs", "data-compare", "data-quotes", "data-gallery", "data-faq-search", 'id="clinic-clock"'):
+            with self.subTest(marker=marker):
+                self.assertContains(response, marker)
+
+    def test_home_explorer_has_a_tab_per_category_in_use(self):
+        response = self.client.get(reverse("clinic:home"))
+        keys = [group["key"] for group in response.context["treatment_groups"]]
+        self.assertEqual(keys, ["preventive", "restorative"])
+        self.assertContains(response, 'id="tx-restorative"')
+
+    def test_faq_answers_follow_the_booking_settings(self):
+        with self.settings(ONLINE_CANCEL_CUTOFF_HOURS=4):
+            response = self.client.get(reverse("clinic:home"))
+        self.assertContains(response, "up to 4 hours before your appointment")
+
+    def test_services_page_groups_and_filters_by_category(self):
+        response = self.client.get(reverse("clinic:services"))
+        self.assertContains(response, 'id="restorative"')
+        self.assertContains(response, 'data-filter="restorative"')
+        self.assertContains(response, 'data-search="root canal treatment')
+
+    def test_team_page_lists_who_is_in_each_day(self):
+        response = self.client.get(reverse("clinic:team"))
+        self.assertContains(response, 'name="whos-in-day"', count=7)
+        self.assertContains(response, 'data-days="1,2,3,4,5"')
 
     def test_favicon_redirects_to_svg(self):
         response = self.client.get("/favicon.ico")
@@ -212,3 +241,22 @@ class ManageBookingTests(ClinicTestCase):
         self.client.post(reverse("clinic:manage_booking_detail", args=[appt.reference]), {"action": "cancel"})
         appt.refresh_from_db()
         self.assertEqual(appt.status, Appointment.Status.CONFIRMED)
+
+
+class DentistStatusTests(ClinicTestCase):
+    """Okafor works Monday to Friday, Bennett Tuesday to Saturday, both 9 to 5."""
+
+    monday = date(2026, 12, 7)
+
+    def at(self, day, hour):
+        return timezone.make_aware(datetime.combine(day, time(hour)))
+
+    def test_through_a_working_day(self):
+        self.assertEqual(_dentist_status(self.okafor, self.at(self.monday, 8)), ("later", "In today from 9:00 AM"))
+        self.assertEqual(_dentist_status(self.okafor, self.at(self.monday, 10)), ("in", "In today until 5:00 PM"))
+        self.assertEqual(_dentist_status(self.okafor, self.at(self.monday, 17)), ("off", "Back tomorrow"))
+
+    def test_day_off_names_the_next_working_day(self):
+        self.assertEqual(_dentist_status(self.bennett, self.at(self.monday, 10)), ("off", "Back tomorrow"))
+        friday = self.monday + timedelta(days=4)
+        self.assertEqual(_dentist_status(self.okafor, self.at(friday, 18)), ("off", "Back on Monday"))

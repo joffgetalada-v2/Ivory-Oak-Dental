@@ -1,5 +1,6 @@
 {% extends "site/base.html" %}{% load clinic_tags %}
 {% block title %}Book an appointment · {{ CLINIC.name }}{% endblock %}
+{% block mobile_cta %}{% endblock %}
 {% block content %}
 <section class="page-hero page-hero-compact">
   <div class="container">
@@ -35,7 +36,8 @@
             <label class="option-card">
               <input type="radio" name="service" value="{{ service.pk }}" required
                      {% if selected.service == service.pk|stringformat:"s" %}checked{% endif %}
-                     data-label="{{ service.name }}" data-meta="{{ service.duration_minutes|duration }} · {{ service|price_label }}" data-price="{{ service|price_label }}">
+                     data-label="{{ service.name }}" data-meta="{{ service.duration_minutes|duration }} · {{ service|price_label }}" data-price="{{ service|price_label }}"
+                     data-photo="{% photo_url service.photo_key 600 %}" data-category="{{ service.get_category_display }}">
               <span class="option-icon">{% icon service.icon 20 %}</span>
               <span class="option-text">
                 <span class="option-title">{{ service.name }}</span>
@@ -152,6 +154,10 @@
   </form>
 
   <aside class="summary-card" aria-label="Booking summary">
+    <div class="summary-photo" data-summary-photo hidden>
+      <img src="data:," alt="" width="600" height="400" data-summary-photo-img>
+      <span class="summary-photo-tag" data-summary-photo-tag></span>
+    </div>
     <h2 class="summary-title">Your appointment</h2>
     <dl class="summary-list">
       <div><dt>{% icon 'tooth' 16 %} Treatment</dt><dd data-sum="service">Not chosen yet</dd></div>

@@ -21,6 +21,8 @@ Ivory & Oak Dental: a Django 5.2 dental clinic site (public booking + staff dash
 - Online bookings are created as pending, re-checked inside `transaction.atomic()` in `create_online_booking`.
 - Vercel: `config/wsgi.py` calls `clinic.bootstrap.bootstrap()` at cold start (migrate, seed an empty DB, optional superuser). Without `DATABASE_URL`/`POSTGRES_URL` the DB is SQLite in `/tmp`, rebuilt per instance. Sessions use signed cookies so logins survive instance changes.
 - Front end: server-rendered templates, `static/css/app.css` and `static/js/app.js` (vanilla JS, progressive enhancement, no build step). Icons come from the `{% icon %}` tag in `clinic/templatetags/clinic_tags.py`.
+- Photos: register each one in `clinic/photos.py` (key, alt text, sizes, focal point, Unsplash credit) and save it as `static/img/photos/<key>-<width>.webp`. Render with `{% photo 'key' sizes="..." %}` (lazy `srcset`; `priority=True` for the first screen, `alt=""` when decorative). A test fails if a registered file is missing or a file is unregistered. `docs/CREDITS.md` and `/credits/` list the photographers.
+- Motion: the head sets `.js`; `app.js` adds `.fx` once photos and reveals are set up. `[data-reveal]` and `[data-reveal-group]` children start hidden under `.js`, and a CSS fallback shows them if the script fails. After its entrance an element gets `.is-settled`, so its own hover transitions work again. Each `init*` function in `app.js` runs inside `run()`, so one failure does not stop the rest. Respect `prefers-reduced-motion` in new effects.
 - JSON endpoints: `book/slots/`, `dashboard/appointments/slots/`, and `appointment_status` when the request sends `X-Requested-With: fetch` or `Accept: application/json`.
 
 ## Gotchas
@@ -29,5 +31,6 @@ Ivory & Oak Dental: a Django 5.2 dental clinic site (public booking + staff dash
 - Windows ignores filename case but Vercel's Linux doesn't: keep template and static paths exact.
 
 - Grid and flex children that hold wide tables or scroll strips need `minmax(0, 1fr)` or `min-width: 0`, or they push the page sideways.
+- `#main` has `overflow-x: clip` so side reveals (`data-reveal="left|right"`) cannot widen the page on phones. Do not change it to `overflow: hidden`, which breaks the sticky filter bar.
 - Write files with UTF-8 tools. A PowerShell `Set-Content` write once turned "–" and "·" into mojibake.
 - The browser preview needs `.claude/launch.json` in the session's root folder (`C:\Projects\Python`), not in this folder.

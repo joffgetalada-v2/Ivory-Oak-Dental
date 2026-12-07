@@ -10,6 +10,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
 
+from .photos import CATEGORY_PHOTOS
+
 WEEKDAY_CHOICES = [
     (0, "Monday"),
     (1, "Tuesday"),
@@ -100,6 +102,11 @@ class Service(models.Model):
     @property
     def icon(self) -> str:
         return self.CATEGORY_ICONS.get(self.category, "tooth")
+
+    @property
+    def photo_key(self) -> str:
+        """Key of the category's photo in ``clinic.photos.PHOTOS``."""
+        return CATEGORY_PHOTOS.get(self.category, ("hero",))[0]
 
 
 class Dentist(models.Model):

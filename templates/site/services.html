@@ -1,21 +1,56 @@
 {% extends "site/base.html" %}{% load clinic_tags %}
 {% block title %}Treatments &amp; prices · {{ CLINIC.name }}{% endblock %}
 {% block content %}
-<section class="page-hero">
-  <div class="container">
-    <p class="eyebrow">Treatments &amp; prices</p>
-    <h1 class="display-sm">Clear prices, gentle treatment</h1>
-    <p class="lead">Every treatment starts with a conversation. We explain your options and costs before anything begins, with no surprises on the day.</p>
+<section class="page-hero page-hero-split">
+  <div class="container page-hero-grid">
+    <div class="page-hero-copy">
+      <p class="eyebrow rise" style="--d: 0">Treatments &amp; prices</p>
+      <h1 class="display-sm rise" style="--d: 1">Clear prices, gentle treatment</h1>
+      <p class="lead rise" style="--d: 2">Every treatment starts with a conversation. We explain your options and costs before anything begins, with no surprises on the day.</p>
+      <div class="cluster rise" style="--d: 3">
+        <a class="btn btn-primary" href="{% url 'clinic:book' %}">{% icon 'calendar-plus' 17 %} Book an appointment</a>
+        <a class="btn btn-ghost" href="{% url 'clinic:home' %}#faq">Questions? Read the FAQ</a>
+      </div>
+    </div>
+    <div class="mosaic rise" style="--d: 2" data-tilt aria-hidden="true">
+      <div class="mosaic-tile mosaic-a" data-depth="5">{% photo 'cat-cosmetic' sizes="(max-width: 960px) 56vw, 330px" alt="" priority=True %}</div>
+      <div class="mosaic-tile mosaic-b" data-depth="11">{% photo 'cat-restorative' sizes="(max-width: 960px) 40vw, 230px" alt="" %}</div>
+      <div class="mosaic-tile mosaic-c" data-depth="17">{% photo 'cat-orthodontics' sizes="(max-width: 960px) 40vw, 230px" alt="" %}</div>
+    </div>
   </div>
 </section>
-<section class="section section-tight">
+
+<div class="filter-bar" data-filter-bar>
+  <div class="container filter-inner">
+    <nav class="chip-row" aria-label="Treatment categories" data-filter-chips data-scroll-fade>
+      <a class="chip is-active" href="#treatment-list" data-filter="all">All <span class="chip-count">{{ service_count }}</span></a>
+      {% for group in groups %}
+      <a class="chip" href="#{{ group.key }}" data-filter="{{ group.key }}">{% icon group.icon 15 %} {{ group.label }} <span class="chip-count">{{ group.services|length }}</span></a>
+      {% endfor %}
+    </nav>
+    <div class="filter-search" data-filter-search-wrap hidden>
+      {% icon 'search' 17 %}
+      <label class="sr-only" for="treatment-search">Search treatments</label>
+      <input id="treatment-search" type="search" placeholder="Search treatments" autocomplete="off" data-filter-search>
+    </div>
+  </div>
+</div>
+
+<section class="section section-tight" id="treatment-list">
   <div class="container stack-xl">
-    {% for category, items in groups.items %}
-    <div class="service-group">
-      <h2 class="group-title">{{ category }}</h2>
-      <div class="service-rows">
-        {% for service in items %}
-        <article class="service-row">
+    {% for group in groups %}
+    <section class="service-group" id="{{ group.key }}" data-group="{{ group.key }}" aria-labelledby="group-{{ group.key }}">
+      <header class="group-head" data-reveal>
+        <span class="group-photo">{% photo group.photo sizes="96px" alt="" %}</span>
+        <div class="group-head-text">
+          <h2 class="group-title" id="group-{{ group.key }}">{{ group.label }}</h2>
+          <p>{{ group.intro }}</p>
+        </div>
+        <span class="group-count">{{ group.services|length }} treatment{{ group.services|length|pluralize }}</span>
+      </header>
+      <div class="service-rows" data-reveal-group>
+        {% for service in group.services %}
+        <article class="service-row spot" data-service data-search="{{ service.name|lower }} {{ service.summary|lower }} {{ service.description|lower }}">
           <span class="service-icon">{% icon service.icon 22 %}</span>
           <div class="service-row-body">
             <h3>{{ service.name }}</h3>
@@ -28,14 +63,21 @@
           <div class="service-row-side">
             <span class="price-lg">{{ service|price_label }}</span>
             <span class="muted small">{% icon 'clock' 14 %} {{ service.duration_minutes|duration }}</span>
-            <a class="btn btn-primary btn-sm" href="{% url 'clinic:book' %}?service={{ service.slug }}">Book</a>
+            <a class="btn btn-primary btn-sm" href="{% url 'clinic:book' %}?service={{ service.slug }}">Book <span class="sr-only">{{ service.name }}</span></a>
           </div>
         </article>
         {% endfor %}
       </div>
-    </div>
+    </section>
     {% endfor %}
+
+    <div class="filter-empty" data-filter-empty hidden>
+      <span class="filter-empty-icon">{% icon 'search' 22 %}</span>
+      <p><strong>No treatments match your search.</strong></p>
+      <p class="muted">Try another word, or <button type="button" class="link-btn link-btn-inline" data-filter-reset>show all treatments</button>.</p>
+    </div>
     <p class="muted small">Prices are a guide for this demo clinic. Your dentist confirms the cost of any treatment before it starts.</p>
   </div>
+  <p class="sr-only" aria-live="polite" data-filter-status></p>
 </section>
 {% endblock %}

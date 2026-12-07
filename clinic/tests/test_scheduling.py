@@ -1,7 +1,8 @@
-from datetime import time
+from datetime import date, datetime, time
 from types import SimpleNamespace
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
+from django.utils import timezone
 
 from clinic import scheduling
 from clinic.models import Appointment
@@ -146,3 +147,39 @@ class CheckAppointmentTests(ClinicTestCase):
             dentist=self.okafor, service=self.checkup, day=day, start=time(9, 15), exclude_id=appt.pk
         )
         self.assertEqual(problems, [])
+
+
+HOURS = {day: ("09:00", "18:00") for day in range(5)} | {SAT: ("09:00", "13:00")}
+MONDAY = date(2026, 12, 7)
+
+
+def at(day, hour, minute=0):
+    return timezone.make_aware(datetime.combine(day, time(hour, minute)))
+
+
+@override_settings(CLINIC_OPENING_HOURS=HOURS)
+class OpeningHoursTests(SimpleTestCase):
+    def test_rows_group_days_with_the_same_hours(self):
+        rows = scheduling.opening_rows(MONDAY)
+        self.assertEqual([row["label"] for row in rows], ["Monday – Friday", "Saturday", "Sunday"])
+        self.assertEqual([row["hours"] for row in rows], ["9:00 AM – 6:00 PM", "9:00 AM – 1:00 PM", "Closed"])
+        self.assertEqual([row["is_today"] for row in rows], [True, False, False])
+
+    def test_today_marks_its_own_row(self):
+        rows = scheduling.opening_rows(date(2026, 12, 13))  # a Sunday
+        self.assertEqual([row["is_today"] for row in rows], [False, False, True])
+
+    def test_open_during_hours(self):
+        self.assertEqual(scheduling.open_status(at(MONDAY, 10)), {"open": True, "text": "Open now · closes at 6:00 PM"})
+
+    def test_before_opening(self):
+        self.assertEqual(scheduling.open_status(at(MONDAY, 7, 30))["text"], "Closed now · opens today at 9:00 AM")
+
+    def test_after_closing(self):
+        status = scheduling.open_status(at(MONDAY, 18))
+        self.assertFalse(status["open"])
+        self.assertEqual(status["text"], "Closed now · opens tomorrow at 9:00 AM")
+
+    def test_weekend_skips_to_monday(self):
+        saturday = date(2026, 12, 12)
+        self.assertEqual(scheduling.open_status(at(saturday, 14))["text"], "Closed now · opens Monday at 9:00 AM")
