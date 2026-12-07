@@ -27,7 +27,7 @@ Ivory & Oak is a fictional clinic. All names, phone numbers and e-mail addresses
 ### Under the hood
 - Django 5.2 LTS, server-rendered templates, and plain JavaScript with no build step.
 - Hand-written CSS that works from small phones to wide desktops.
-- 93 automated tests covering scheduling, booking, the dashboard and the demo data.
+- 94 automated tests covering scheduling, booking, the dashboard and the demo data.
 
 ## Run it locally
 
@@ -116,7 +116,7 @@ clinic/
   demo.py          demo data generator (seed_demo)
   bootstrap.py     migrate and seed on cold start
   tests/           automated tests
-templates/         public/, dashboard/, registration/
+templates/         site/ (public pages), dashboard/, registration/
 static/            css/app.css, js/app.js, img/
 docs/              screenshots and portfolio notes
 ```

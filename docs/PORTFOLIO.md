@@ -53,7 +53,7 @@ Adjust the field names to match the portfolio's data file:
 - **Front-desk workflow.** Online requests arrive as pending. Staff confirm, check in and complete visits in one click, without a page reload.
 - **Full patient records.** Add, edit, search as you type, archive and restore, delete, and export to CSV.
 - **Serverless-friendly.** It runs on Vercel with no database setup: each instance builds and seeds its own SQLite demo database on start. Add Postgres for persistent data.
-- **Tested.** 93 automated tests cover scheduling rules, the booking flow, the dashboard and the demo data.
+- **Tested.** 94 automated tests cover scheduling rules, the booking flow, the dashboard and the demo data.
 
 ## Demo access
 

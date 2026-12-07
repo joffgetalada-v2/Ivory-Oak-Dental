@@ -86,7 +86,7 @@ def home(request):
     opening_day, openings = _next_openings(checkup)
     return render(
         request,
-        "public/home.html",
+        "site/home.html",
         {
             "services": services[:6],
             "service_count": len(services),
@@ -106,12 +106,12 @@ def services(request):
     groups = {}
     for service in items:
         groups.setdefault(service.get_category_display(), []).append(service)
-    return render(request, "public/services.html", {"groups": groups})
+    return render(request, "site/services.html", {"groups": groups})
 
 
 def team(request):
     dentists = Dentist.objects.filter(is_active=True).prefetch_related("services")
-    return render(request, "public/team.html", {"dentists": dentists})
+    return render(request, "site/team.html", {"dentists": dentists})
 
 
 # ---------------------------------------------------------------------------
@@ -179,7 +179,7 @@ def book(request):
     }
     return render(
         request,
-        "public/book.html",
+        "site/book.html",
         {
             "form": form,
             "categories": categories,
@@ -287,7 +287,7 @@ def booking_confirmed(request, reference):
     appointment = get_object_or_404(
         Appointment.objects.select_related("patient", "dentist", "service"), reference=reference
     )
-    return render(request, "public/booking_confirmed.html", {"appointment": appointment})
+    return render(request, "site/booking_confirmed.html", {"appointment": appointment})
 
 
 def _ics_escape(text: str) -> str:
@@ -340,7 +340,7 @@ def manage_booking(request):
     recent = Appointment.objects.filter(
         reference__in=request.session.get(SESSION_BOOKINGS, [])
     ).select_related("service")[:5]
-    return render(request, "public/manage_booking.html", {"form": form, "recent": recent})
+    return render(request, "site/manage_booking.html", {"form": form, "recent": recent})
 
 
 @require_http_methods(["GET", "POST"])
@@ -361,4 +361,4 @@ def manage_booking_detail(request, reference):
                 f"This appointment can't be cancelled online. Please call us on {settings.CLINIC['phone']}.",
             )
         return redirect("clinic:manage_booking_detail", reference=reference)
-    return render(request, "public/manage_booking_detail.html", {"appointment": appointment})
+    return render(request, "site/manage_booking_detail.html", {"appointment": appointment})

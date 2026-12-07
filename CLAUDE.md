@@ -25,6 +25,9 @@ Ivory & Oak Dental: a Django 5.2 dental clinic site (public booking + staff dash
 
 ## Gotchas
 
+- Never name a folder `public` at any depth. Vercel serves `public/` from its CDN and leaves it out of the Python function, so templates there are missing in production (public pages returned 500 until `templates/public/` became `templates/site/`). A test guards this.
+- Windows ignores filename case but Vercel's Linux doesn't: keep template and static paths exact.
+
 - Grid and flex children that hold wide tables or scroll strips need `minmax(0, 1fr)` or `min-width: 0`, or they push the page sideways.
 - Write files with UTF-8 tools. A PowerShell `Set-Content` write once turned "–" and "·" into mojibake.
 - The browser preview needs `.claude/launch.json` in the session's root folder (`C:\Projects\Python`), not in this folder.

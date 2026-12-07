@@ -1,5 +1,8 @@
 from datetime import time, timedelta
+from pathlib import Path
 
+from django.conf import settings
+from django.test import SimpleTestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -32,6 +35,20 @@ class PublicPagesTests(ClinicTestCase):
         response = self.client.get("/favicon.ico")
         self.assertEqual(response.status_code, 301)
         self.assertTrue(response["Location"].endswith("favicon.svg"))
+
+
+class DeployLayoutTests(SimpleTestCase):
+    def test_no_folder_is_named_public(self):
+        """Vercel serves public/ folders from its CDN and leaves them out of the Python
+        function, so templates in one exist locally but are missing in production."""
+        root = Path(settings.BASE_DIR)
+        offenders = [
+            str(path.relative_to(root))
+            for top in ("clinic", "config", "templates", "static")
+            for path in (root / top).rglob("*")
+            if path.is_dir() and path.name.lower() == "public"
+        ]
+        self.assertEqual(offenders, [])
 
 
 class BookingSlotsTests(ClinicTestCase):
