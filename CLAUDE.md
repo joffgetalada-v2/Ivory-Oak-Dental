@@ -31,6 +31,7 @@ Ivory & Oak Dental: a Django 5.2 dental clinic site (public booking + staff dash
 
 - Never name a folder `public` at any depth. Vercel serves `public/` from its CDN and leaves it out of the Python function, so templates there are missing in production (public pages returned 500 until `templates/public/` became `templates/site/`). A test guards this.
 - Windows ignores filename case but Vercel's Linux doesn't: keep template and static paths exact.
+- Postgres on Vercel goes through Neon's pooled URL (PgBouncer, transaction mode): no session-level state. `bootstrap()` uses `pg_advisory_xact_lock` inside `transaction.atomic()`; a session `pg_advisory_lock` can outlive its unlock and hang cold starts.
 
 - Grid and flex children that hold wide tables or scroll strips need `minmax(0, 1fr)` or `min-width: 0`, or they push the page sideways.
 - `#main` has `overflow-x: clip` so side reveals (`data-reveal="left|right"`) cannot widen the page on phones. Do not change it to `overflow: hidden`, which breaks the sticky filter bar.

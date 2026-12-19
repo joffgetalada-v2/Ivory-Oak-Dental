@@ -54,7 +54,7 @@ Adjust the field names to match the portfolio's data file:
 - **Full patient records.** Add, edit, search as you type, archive and restore, delete, and export to CSV.
 - **Serverless-friendly.** It runs on Vercel with no database setup: each instance builds and seeds its own SQLite demo database on start. The demo diary is the same on every instance, and a signed cookie carries each visitor's own bookings and cancellations between instances. Add Postgres for persistent data.
 - **Interactive without a framework.** A treatment explorer, a before/after slider, auto-playing reviews, a gallery viewer, a searchable FAQ and filters, all in plain JavaScript on top of pages that work without it. Motion switches off for visitors who prefer reduced motion.
-- **Tested.** 138 automated tests cover scheduling rules, the booking flow, the dashboard, the photos and the demo data.
+- **Tested.** 140 automated tests cover scheduling rules, the booking flow, the dashboard, the photos and the demo data.
 
 ## Demo access
 

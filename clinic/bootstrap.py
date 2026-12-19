@@ -4,6 +4,9 @@
   starts with an empty file, so we migrate and load the demo data.
 * PostgreSQL: apply pending migrations (guarded by an advisory lock so that
   instances starting at the same time do not race) and seed an empty database.
+  The lock is transaction-level: Neon's pooled URL runs PgBouncer in transaction
+  mode, which sends each transaction to any server connection, so a session lock
+  could outlive its unlock and stall the next cold start.
 """
 
 import logging
@@ -13,7 +16,7 @@ import time
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.db import connection, connections
+from django.db import connection, connections, transaction
 
 logger = logging.getLogger("clinic")
 
@@ -26,13 +29,11 @@ def bootstrap() -> None:
     started = time.monotonic()
     try:
         if connection.vendor == "postgresql":
-            with connection.cursor() as cursor:
-                cursor.execute("SELECT pg_advisory_lock(%s)", [ADVISORY_LOCK_KEY])
-            try:
-                _migrate_and_seed()
-            finally:
+            # Released when the transaction ends, whichever server connection it ran on.
+            with transaction.atomic():
                 with connection.cursor() as cursor:
-                    cursor.execute("SELECT pg_advisory_unlock(%s)", [ADVISORY_LOCK_KEY])
+                    cursor.execute("SELECT pg_advisory_xact_lock(%s)", [ADVISORY_LOCK_KEY])
+                _migrate_and_seed()
         else:
             _migrate_and_seed()
         _ensure_superuser()

@@ -31,7 +31,7 @@ Ivory & Oak is a fictional clinic. All names, phone numbers and e-mail addresses
 - Django 5.2 LTS, server-rendered templates, and plain JavaScript with no build step.
 - Hand-written CSS that works from small phones to wide desktops.
 - Responsive WebP photos from Unsplash, lazy-loaded with `srcset`. See [Photo credits](#photo-credits).
-- 138 automated tests covering scheduling, booking, the dashboard, the photos and the demo data.
+- 140 automated tests covering scheduling, booking, the dashboard, the photos and the demo data.
 
 ## Run it locally
 
