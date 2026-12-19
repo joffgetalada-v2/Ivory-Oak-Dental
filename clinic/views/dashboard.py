@@ -1,6 +1,7 @@
 """Staff dashboard: overview, patients, appointments, calendar and clinic setup."""
 
 import csv
+import secrets
 from datetime import datetime, timedelta
 
 from django.conf import settings
@@ -19,12 +20,16 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
-from .. import scheduling
+from .. import carry, scheduling
 from ..demo import ensure_demo_user, seed_demo
 from ..forms import AppointmentForm, DentistForm, PatientForm, ServiceForm, StatusForm
 from ..models import Appointment, Dentist, Patient, Service
 
 S = Appointment.Status
+
+# Tells server instances apart in /healthz/ (each Vercel instance has its own demo database
+# unless DATABASE_URL is set).
+INSTANCE_ID = secrets.token_hex(4)
 
 
 def _wants_json(request) -> bool:
@@ -250,7 +255,10 @@ def patient_archive(request, pk):
     else:
         patient.is_archived, patient.archived_at = True, timezone.now()
         cancelled = patient.appointments.upcoming().filter(status__in=[S.PENDING, S.CONFIRMED])
+        ids = list(cancelled.values_list("pk", flat=True))
         count = cancelled.update(status=S.CANCELLED, status_changed_at=timezone.now())
+        for appointment in Appointment.objects.filter(pk__in=ids).select_related("patient", "dentist", "service"):
+            carry.remember(request, appointment)
         extra = f" {count} upcoming appointment{'s' if count != 1 else ''} cancelled." if count else ""
         messages.success(request, f"{patient.full_name} was removed from active patients.{extra}")
     patient.save(update_fields=["is_archived", "archived_at", "updated_at"])
@@ -270,7 +278,9 @@ class PatientDeleteView(LoginRequiredMixin, DeleteView):
 
     def form_valid(self, form):
         name = self.object.full_name
+        carried = carry.references(self.request) & set(self.object.appointments.values_list("reference", flat=True))
         response = super().form_valid(form)
+        carry.forget(self.request, carried)
         messages.success(self.request, f"{name} and their appointment history were permanently deleted.")
         return response
 
@@ -407,6 +417,7 @@ class AppointmentCreateView(AppointmentFormMixin, CreateView):
         form.instance.status_changed_at = timezone.now()
         response = super().form_valid(form)
         a = self.object
+        carry.remember(self.request, a)
         messages.success(
             self.request,
             f"Booked {a.patient.full_name} with {a.dentist.full_name} on {a.date:%a %d %b} at "
@@ -420,6 +431,7 @@ class AppointmentUpdateView(AppointmentFormMixin, UpdateView):
         if "status" in form.changed_data:
             form.instance.status_changed_at = timezone.now()
         response = super().form_valid(form)
+        carry.remember(self.request, self.object)
         messages.success(self.request, f"Appointment {self.object.reference} updated.")
         return response
 
@@ -447,6 +459,7 @@ def appointment_status(request, pk):
         if not error:
             appointment.set_status(new_status)
             appointment.save(update_fields=["status", "status_changed_at", "updated_at"])
+            carry.remember(request, appointment)
 
     message = error or f"{appointment.patient.full_name}: {appointment.get_status_display().lower()}."
     if _wants_json(request):
@@ -473,6 +486,7 @@ class AppointmentDeleteView(LoginRequiredMixin, DeleteView):
     def form_valid(self, form):
         reference = self.object.reference
         response = super().form_valid(form)
+        carry.forget(self.request, [reference])
         messages.success(self.request, f"Appointment {reference} was deleted.")
         return response
 
@@ -712,6 +726,7 @@ def demo_reset(request):
     if not settings.DEMO_MODE:
         raise Http404
     stats = seed_demo()
+    carry.clear(request)
     messages.success(
         request, f"Demo data reset: {stats['patients']} patients and {stats['appointments']} appointments."
     )
@@ -732,5 +747,12 @@ def healthz(request):
     from django.db import connection
 
     return JsonResponse(
-        {"ok": True, "database": connection.vendor, "patients": Patient.objects.count()}
+        {
+            "ok": True,
+            "database": connection.vendor,
+            # True when this instance holds its own copy of the demo data (no DATABASE_URL).
+            "per_instance": settings.EPHEMERAL_DEMO_DB,
+            "instance": INSTANCE_ID,
+            "patients": Patient.objects.count(),
+        }
     )

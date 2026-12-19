@@ -76,6 +76,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Keeps a visitor's bookings when each server instance has its own demo database.
+    "clinic.carry.CarryBookingsMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"

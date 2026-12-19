@@ -1,5 +1,9 @@
 from collections import defaultdict
+from datetime import datetime, timedelta
+from unittest import mock
 
+from django.conf import settings
+from django.db.models import Q
 from django.test import TestCase
 from django.utils import timezone
 
@@ -71,3 +75,33 @@ class SeedTests(TestCase):
         self.assertEqual(Patient.objects.count(), again["patients"])
         self.assertEqual(Appointment.objects.count(), again["appointments"])
         self.assertFalse(Appointment.objects.filter(pk__in=old_ids).exists())
+
+
+class SeedAcrossDaysTests(TestCase):
+    """Without a shared database, each server instance seeds its own copy of the demo data.
+
+    Copies started on different days must still offer the same free times, or a time can show
+    as free on one request and taken on the next.
+    """
+
+    def test_free_times_do_not_depend_on_the_day_the_data_was_seeded(self):
+        earlier = timezone.make_aware(datetime(2026, 12, 17, 10, 0))
+        later = earlier + timedelta(days=1, hours=4)
+        horizon = later.date() + timedelta(days=settings.ONLINE_BOOKING_HORIZON_DAYS)
+        bookable = Q(date=later.date(), start_time__gte=later.time()) | Q(date__gt=later.date(), date__lte=horizon)
+        diaries = []
+        for now in (earlier, later):
+            with mock.patch("django.utils.timezone.now", return_value=now):
+                seed_demo()
+            taken = Appointment.objects.blocking().filter(bookable)
+            diaries.append(set(taken.values_list(
+                "dentist__last_name", "date", "start_time", "end_time", "status", "reference",
+                "patient__first_name", "patient__last_name",
+            )))
+        self.assertGreater(len(diaries[0]), 300)
+        self.assertEqual(diaries[0], diaries[1])
+
+    def test_the_diary_reaches_past_the_online_booking_horizon(self):
+        seed_demo()
+        last = timezone.localdate() + timedelta(days=settings.ONLINE_BOOKING_HORIZON_DAYS)
+        self.assertTrue(Appointment.objects.filter(date__gte=last).exists())

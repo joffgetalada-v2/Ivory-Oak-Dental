@@ -20,7 +20,7 @@
       <div class="spread">
         <div>
           <h2 class="card-title">Status</h2>
-          <p class="muted small">{% if appointment.status_changed_at %}Updated {{ appointment.status_changed_at|naturaltime }}{% endif %}</p>
+          <p class="muted small">{% if appointment.status_changed_at %}Updated {{ appointment.status_changed_at|naturaltime }}{% else %}Booked {{ appointment.created_at|naturaltime }}{% endif %}</p>
         </div>
         {% include "components/status_badge.html" %}
       </div>

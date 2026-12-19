@@ -31,7 +31,7 @@ Ivory & Oak is a fictional clinic. All names, phone numbers and e-mail addresses
 - Django 5.2 LTS, server-rendered templates, and plain JavaScript with no build step.
 - Hand-written CSS that works from small phones to wide desktops.
 - Responsive WebP photos from Unsplash, lazy-loaded with `srcset`. See [Photo credits](#photo-credits).
-- 118 automated tests covering scheduling, booking, the dashboard, the photos and the demo data.
+- 138 automated tests covering scheduling, booking, the dashboard, the photos and the demo data.
 
 ## Run it locally
 
@@ -59,7 +59,7 @@ python3 -m venv .venv
 
 Open http://127.0.0.1:8000. For the staff side, open http://127.0.0.1:8000/accounts/login/ and choose **Continue as demo receptionist**, or sign in as `demo` with password `demo12345`.
 
-`seed_demo` replaces all clinic data with 13 treatments, 4 dentists, 220 patients and about 700 appointments around today's date.
+`seed_demo` replaces all clinic data with 13 treatments, 4 dentists, 360 patients and about 1,300 appointments, from five weeks back to a week past the online booking horizon. Each date's diary depends on the date alone, so the data comes out the same whichever day it is loaded.
 
 Run the tests:
 
@@ -83,9 +83,14 @@ Or use the Vercel CLI from this folder: `vercel` for a preview deployment, then 
 
 ### Database
 
-Without a database URL, each Vercel function instance creates its own SQLite database in `/tmp` when it starts, then migrates it and loads the demo data. This needs no setup, but changes are lost when the instance stops and are not shared between instances. That suits a portfolio demo.
+Without a database URL, each Vercel function instance creates its own SQLite database in `/tmp` when it starts, then migrates it and loads the demo data. This needs no setup, but the instances do not share changes, and a new instance starts from the demo data. Two things keep the demo consistent for a visitor anyway:
 
-For data that persists, add a Postgres database, for example Neon from the Vercel Marketplace, and redeploy. The app reads `DATABASE_URL`, or `POSTGRES_URL` as set by the integration. On first boot it applies migrations and seeds the empty database.
+- The demo diary for each date is the same on every instance, so a time that is free on one is free on all of them.
+- A signed cookie (`io_carry`) holds the last six appointments the visitor booked, cancelled or changed, with their latest state. Each request first writes them into whichever instance serves it (`clinic/carry.py`). A patient can book, come back days later on another instance, cancel, and see the time free again. Changes to patients and to the clinic setup are not carried.
+
+`/healthz/` shows `"per_instance": true` and an instance id while the demo runs this way.
+
+For a real clinic, or for every change to persist for every visitor, add a Postgres database, for example Neon from the Vercel Marketplace, and redeploy. The app reads `DATABASE_URL`, or `POSTGRES_URL` as set by the integration. On first boot it applies migrations and seeds the empty database. With a shared database the cookie is not used.
 
 ### Environment variables
 

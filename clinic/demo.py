@@ -1,8 +1,12 @@
 """Demo data: services, dentists, patients and a realistic appointment book.
 
-Dates are generated relative to "today" so the dashboard always looks alive.
+Dates are generated around "today" so the dashboard always looks alive.
 Everything here is fictional; e-mail addresses use the reserved example.com
 domain and phone numbers use the 555-01xx range reserved for fiction.
+
+The diary for each calendar date depends on that date alone, never on the day
+the data was seeded. Without a shared database every Vercel instance seeds its
+own copy, and the copies must agree on which times are free.
 """
 
 from __future__ import annotations
@@ -17,7 +21,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
-from .models import Appointment, Dentist, Patient, Service, generate_reference
+from .models import REFERENCE_ALPHABET, Appointment, Dentist, Patient, Service
 from .scheduling import from_minutes, working_windows
 
 # make_password("demo12345", salt="ivoryoakdemo2026"): a fixed hash keeps the demo
@@ -178,9 +182,11 @@ LAST_NAMES = [
     "Ramos", "Hughes", "Foster", "Murphy", "Rivera", "Costa", "Novak", "Fischer", "Okoro", "Silva",
     "Larsen", "Dubois", "Haddad", "Ivanova", "Moreau", "Tanaka", "Schmidt", "O'Connor",
 ]
-PATIENT_COUNT = 220
+PATIENT_COUNT = 360
 CHILD_SHARE = 0.13
-MIN_DAYS_BETWEEN_VISITS = 14
+# Visits are shared out in fortnight blocks fixed to the calendar: a patient has at most
+# one visit in each block. The first block starts on Monday 1 January 0001 (ordinal 1).
+BLOCK_DAYS = 14
 
 STREETS = ["Maple Avenue", "Harbor Street", "Cedar Court", "Linden Way", "Bay View Road", "Elm Street",
            "Orchard Lane", "Juniper Drive", "Willow Lane", "Birch Terrace", "Seacliff Road", "Hawthorn Place"]
@@ -222,18 +228,28 @@ INTERNAL_NOTES = [
 ]
 
 
-def fill_rate(offset: int) -> float:
-    if offset < 0:
-        return 0.72
-    if offset == 0:
-        return 0.75
-    if offset <= 3:
-        return 0.62
-    if offset <= 7:
-        return 0.48
-    if offset <= 14:
-        return 0.32
-    return 0.18
+# Share of each dentist's working time that is booked, by weekday (0 = Monday).
+WEEKDAY_FILL = {0: 0.66, 1: 0.58, 2: 0.6, 3: 0.56, 4: 0.62, 5: 0.7, 6: 0.0}
+
+
+def fill_rate(day: date) -> float:
+    """How full the diary is on ``day``. It depends on the date alone, see the module notes."""
+    return WEEKDAY_FILL[day.weekday()]
+
+
+def _rng(*parts) -> random.Random:
+    """A random stream fixed by ``parts`` (string seeds hash the same in every process)."""
+    return random.Random(":".join(str(part) for part in parts))
+
+
+def _pick_patient(rng: random.Random, pool: list, cum: list, seen_in_block: set, seen_today: set):
+    """A patient from ``pool`` with no visit yet in this block, or failing that, none today."""
+    for _ in range(12):
+        patient = rng.choices(pool, cum_weights=cum)[0]
+        if patient.pk not in seen_in_block:
+            return patient
+    fresh = [p for p in pool if p.pk not in seen_in_block] or [p for p in pool if p.pk not in seen_today]
+    return rng.choice(fresh or pool)
 
 
 def ensure_demo_user():
@@ -253,9 +269,74 @@ def _aware(day: date, at: time) -> datetime:
     return timezone.make_aware(datetime.combine(day, at))
 
 
+def _demo_appointment(arng, patient, dentist, service, day, t, now, demo_user, references) -> Appointment:
+    """One diary entry. Every random draw comes first, so the clock cannot shift the stream."""
+    duration = service.duration_minutes
+    channel = arng.choices(["online", "phone", "front_desk", "walk_in"], weights=[45, 35, 12, 8])[0]
+    u_cancel, u_no_show, u_pending = arng.random(), arng.random(), arng.random()
+    lead_days, lead_hours = arng.randint(1, 21), arng.randint(0, 9)
+    pending_minutes = arng.randint(20, 2 * 24 * 60)
+    recent_minutes, recent_days = arng.randint(5, 600), arng.randint(0, 14)
+    reason = arng.choice(REASONS[service.category]) if arng.random() < 0.65 else ""
+    internal_notes = arng.choice(INTERNAL_NOTES) if arng.random() < 0.15 else ""
+    reference = ""
+    while not reference or reference in references:
+        reference = "IO-" + "".join(arng.choice(REFERENCE_ALPHABET) for _ in range(6))
+    references.add(reference)
+
+    today = now.date()
+    if channel == "walk_in" and day > today:
+        channel = "phone"
+    start, end = from_minutes(t), from_minutes(t + duration)
+    start_at, end_at = _aware(day, start), _aware(day, end)
+    if u_cancel < 0.06:
+        status = "cancelled"
+    elif end_at <= now:
+        status = "no_show" if u_no_show < 0.05 else "completed"
+    elif start_at <= now:
+        status = "checked_in"
+    elif channel == "online" and u_pending < 0.22:
+        # Only online requests wait for the front desk to confirm them.
+        status = "pending"
+    else:
+        status = "confirmed"
+
+    if day < today:
+        created_at = start_at - timedelta(days=lead_days, hours=lead_hours)
+    elif status == "pending":
+        created_at = now - timedelta(minutes=pending_minutes)
+    else:
+        created_at = min(now - timedelta(minutes=recent_minutes), now - timedelta(days=recent_days))
+    return Appointment(
+        reference=reference,
+        patient=patient,
+        dentist=dentist,
+        service=service,
+        date=day,
+        start_time=start,
+        end_time=end,
+        status=status,
+        channel=channel,
+        price=service.price,
+        reason=reason,
+        internal_notes=internal_notes,
+        created_by=demo_user if channel in ("front_desk", "phone") else None,
+        created_at=created_at,
+        # Left empty: a change carried over from a visitor's browser always applies to
+        # untouched demo rows (see clinic/carry.py).
+        status_changed_at=None,
+    )
+
+
 @transaction.atomic
-def seed_demo(*, seed: int = 2026, days_back: int = 35, days_ahead: int = 28) -> dict:
-    """Replace all clinic data with a fresh, fictional demo data set."""
+def seed_demo(*, seed: int = 2026, days_back: int = 35, days_ahead: int | None = None) -> dict:
+    """Replace all clinic data with a fresh, fictional demo data set.
+
+    The diary runs a week past the online booking horizon, so an instance that stays up for a
+    few days still shows a filled diary on the furthest days patients can book.
+    """
+    if days_ahead is None:
+        days_ahead = settings.ONLINE_BOOKING_HORIZON_DAYS + 7
     rng = random.Random(seed)
     now = timezone.localtime()
     today = now.date()
@@ -307,7 +388,8 @@ def seed_demo(*, seed: int = 2026, days_back: int = 35, days_ahead: int = 28) ->
                 used_phones.add(phone)
                 break
         if index < 9:  # a few brand-new patients this month
-            created = now - timedelta(days=rng.randint(0, max(today.day - 1, 0)), hours=rng.randint(0, 8))
+            # One random() draw whatever today's date, so later patients come out the same.
+            created = now - timedelta(days=int(rng.random() * today.day), hours=rng.randint(0, 8))
         else:
             created = now - timedelta(days=rng.randint(40, 720), hours=rng.randint(0, 23))
         preferred = None
@@ -347,7 +429,6 @@ def seed_demo(*, seed: int = 2026, days_back: int = 35, days_ahead: int = 28) ->
     adults = [p for p in active if (p.first_name, p.last_name) not in child_names]
     children = [p for p in active if (p.first_name, p.last_name) in child_names]
     weights = {p.pk: rng.choice([1, 1, 2, 3]) for p in active}
-    last_visit: dict[int, date] = {}
 
     # -- appointments ----------------------------------------------------------
     service_weights = {
@@ -368,79 +449,41 @@ def seed_demo(*, seed: int = 2026, days_back: int = 35, days_ahead: int = 28) ->
     references: set[str] = set()
     appointments = []
 
-    for offset in range(-days_back, days_ahead + 1):
-        day = today + timedelta(days=offset)
+    first, last = today - timedelta(days=days_back), today + timedelta(days=days_ahead)
+    # Start at the beginning of a block so patients are shared out the same way whatever the
+    # first stored day is. Days before ``first`` are worked out but not stored.
+    day = first - timedelta(days=(first.toordinal() - 1) % BLOCK_DAYS)
+    block_rng, seen_in_block = None, set()
+    while day <= last:
+        if block_rng is None or (day.toordinal() - 1) % BLOCK_DAYS == 0:
+            block_rng, seen_in_block = _rng(seed, "patients", day), set()
+        seen_today: set[int] = set()
         for dentist in dentists:
             offered = dentist_services[dentist.pk]
+            slot_rng = _rng(seed, day, dentist.last_name)
             for w_start, w_end in working_windows(dentist, day):
                 t = w_start
                 while t < w_end:
-                    service = rng.choices(offered, cum_weights=service_cum[dentist.pk])[0]
+                    service = slot_rng.choices(offered, cum_weights=service_cum[dentist.pk])[0]
+                    booked = slot_rng.random() < fill_rate(day)
+                    gap = slot_rng.choice([15, 30, 30, 45])
+                    pause = 15 if slot_rng.random() < 0.2 else 0
                     duration = service.duration_minutes
-                    if t + duration > w_end or rng.random() >= fill_rate(offset):
-                        t += rng.choice([15, 30, 30, 45])
+                    if not booked or t + duration > w_end:
+                        t += gap
                         continue
                     pool, cum = pools["pediatric" if service.category == "pediatric" else "default"]
-                    for _ in range(12):
-                        patient = rng.choices(pool, cum_weights=cum)[0]
-                        previous = last_visit.get(patient.pk)
-                        if previous is None or (day - previous).days >= MIN_DAYS_BETWEEN_VISITS:
-                            break
-                    else:
-                        t += 15
-                        continue
-                    last_visit[patient.pk] = day
-
-                    start, end = from_minutes(t), from_minutes(t + duration)
-                    start_at, end_at = _aware(day, start), _aware(day, end)
-                    channel = rng.choices(["online", "phone", "front_desk", "walk_in"], weights=[45, 35, 12, 8])[0]
-                    if channel == "walk_in" and offset > 0:
-                        channel = "phone"
-
-                    if end_at <= now:
-                        status = rng.choices(["completed", "no_show", "cancelled"], weights=[86, 5, 9])[0]
-                    elif start_at <= now:
-                        status = "checked_in"
-                    elif channel == "online" and rng.random() < (0.15 if offset == 0 else 0.24):
-                        # Only online requests wait for the front desk to confirm them.
-                        status = "pending"
-                    elif offset > 0 and rng.random() < 0.05:
-                        status = "cancelled"
-                    else:
-                        status = "confirmed"
-
-                    if offset < 0:
-                        created_at = start_at - timedelta(days=rng.randint(1, 21), hours=rng.randint(0, 9))
-                    elif status == "pending":
-                        created_at = now - timedelta(minutes=rng.randint(20, 2 * 24 * 60))
-                    else:
-                        created_at = min(now - timedelta(minutes=rng.randint(5, 600)),
-                                         now - timedelta(days=rng.randint(0, 14)))
-                    reference = generate_reference()
-                    while reference in references:
-                        reference = generate_reference()
-                    references.add(reference)
-
-                    appointments.append(
-                        Appointment(
-                            reference=reference,
-                            patient=patient,
-                            dentist=dentist,
-                            service=service,
-                            date=day,
-                            start_time=start,
-                            end_time=end,
-                            status=status,
-                            channel=channel,
-                            price=service.price,
-                            reason=rng.choice(REASONS[service.category]) if rng.random() < 0.65 else "",
-                            internal_notes=rng.choice(INTERNAL_NOTES) if rng.random() < 0.15 else "",
-                            created_by=demo_user if channel in ("front_desk", "phone") else None,
-                            created_at=created_at,
-                            status_changed_at=created_at,
+                    patient = _pick_patient(block_rng, pool, cum, seen_in_block, seen_today)
+                    seen_in_block.add(patient.pk)
+                    seen_today.add(patient.pk)
+                    if day >= first:
+                        appointment = _demo_appointment(
+                            _rng(seed, day, dentist.last_name, t), patient, dentist, service, day, t, now,
+                            demo_user, references,
                         )
-                    )
-                    t += duration + (15 if rng.random() < 0.2 else 0)
+                        appointments.append(appointment)
+                    t += duration + pause
+        day += timedelta(days=1)
 
     Appointment.objects.bulk_create(appointments, batch_size=500)
     return {

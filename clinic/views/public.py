@@ -14,7 +14,7 @@ from django.utils.dateparse import parse_date
 from django.utils.html import format_html
 from django.views.decorators.http import require_GET, require_http_methods
 
-from .. import scheduling
+from .. import carry, scheduling
 from ..forms import BookingForm, ManageBookingForm, find_slot
 from ..models import Appointment, Dentist, Patient, Service
 from ..photos import CATEGORY_PHOTOS, LICENSE_URL, PHOTOS, STUDIO
@@ -311,6 +311,7 @@ def book(request):
                 form.add_error("time", "Sorry, someone just booked that time. Please choose another.")
             else:
                 _remember_booking(request, appointment.reference)
+                carry.remember(request, appointment)
                 return redirect("clinic:booking_confirmed", reference=appointment.reference)
     else:
         initial = {}
@@ -533,6 +534,7 @@ def manage_booking_detail(request, reference):
         if appointment.can_cancel_online:
             appointment.set_status(Appointment.Status.CANCELLED)
             appointment.save(update_fields=["status", "status_changed_at", "updated_at"])
+            carry.remember(request, appointment)
             messages.success(request, "Your appointment has been cancelled. We hope to see you soon.")
         else:
             messages.error(
