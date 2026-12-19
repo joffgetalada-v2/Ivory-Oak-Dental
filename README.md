@@ -90,7 +90,7 @@ Without a database URL, each Vercel function instance creates its own SQLite dat
 
 `/healthz/` shows `"per_instance": true` and an instance id while the demo runs this way.
 
-For a real clinic, or for every change to persist for every visitor, add a Postgres database, for example Neon from the Vercel Marketplace, and redeploy. The app reads `DATABASE_URL`, or `POSTGRES_URL` as set by the integration. On first boot it applies migrations and seeds the empty database. With a shared database the cookie is not used.
+For a real clinic, or for every change to persist for every visitor, add a Postgres database and redeploy. The live demo uses Neon's free plan from the Vercel Marketplace (**Storage**, then **Create Database**, then **Neon**), in the Washington, D.C. region next to the functions. The integration sets `DATABASE_URL`, which goes through Neon's connection pooler; the app also reads `POSTGRES_URL`. On first boot the app applies migrations and seeds the empty database under a transaction-level advisory lock, so instances that start together don't race. With a shared database the cookie is not used, and `/healthz/` shows `"database": "postgresql"` and `"per_instance": false`.
 
 ### Environment variables
 
@@ -110,7 +110,7 @@ For a real clinic, or for every change to persist for every visitor, add a Postg
 
 ### Nightly demo reset
 
-`vercel.json` schedules a daily call to `/cron/reset-demo/` at 19:00 UTC (3:00 AM in Singapore). Vercel sends `CRON_SECRET` as a bearer token, and the app reloads the demo data. Without `CRON_SECRET` the endpoint refuses the call, so nothing changes. The reset is most useful with Postgres, because the SQLite demo already starts fresh with each new instance.
+`vercel.json` schedules a daily call to `/cron/reset-demo/` at 19:00 UTC (3:00 AM in Singapore). Vercel sends `CRON_SECRET` as a bearer token, and the app reloads the demo data. Without `CRON_SECRET` the endpoint refuses the call, so nothing changes. The reset matters with Postgres: the demo data is loaded only once, so without it the diary ends 52 days after the first boot and past visits keep their old status. The SQLite demo already starts fresh with each new instance.
 
 ## Project structure
 

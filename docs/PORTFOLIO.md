@@ -52,7 +52,7 @@ Adjust the field names to match the portfolio's data file:
 - **Booking that cannot double-book.** Free times come from opening hours, lunch breaks, each dentist's working days and existing appointments. The slot is checked again inside a database transaction when the patient submits.
 - **Front-desk workflow.** Online requests arrive as pending. Staff confirm, check in and complete visits in one click, without a page reload.
 - **Full patient records.** Add, edit, search as you type, archive and restore, delete, and export to CSV.
-- **Serverless-friendly.** It runs on Vercel with no database setup: each instance builds and seeds its own SQLite demo database on start. The demo diary is the same on every instance, and a signed cookie carries each visitor's own bookings and cancellations between instances. Add Postgres for persistent data.
+- **Serverless-friendly.** The live demo keeps its data in a free Neon Postgres database shared by every Vercel instance, and migrates and seeds it on first boot. With no database at all, each instance builds its own SQLite demo on start, and a signed cookie carries each visitor's own bookings and cancellations between instances.
 - **Interactive without a framework.** A treatment explorer, a before/after slider, auto-playing reviews, a gallery viewer, a searchable FAQ and filters, all in plain JavaScript on top of pages that work without it. Motion switches off for visitors who prefer reduced motion.
 - **Tested.** 140 automated tests cover scheduling rules, the booking flow, the dashboard, the photos and the demo data.
 
