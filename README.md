@@ -31,7 +31,7 @@ Ivory & Oak is a fictional clinic. All names, phone numbers and e-mail addresses
 - Django 5.2 LTS, server-rendered templates, and plain JavaScript with no build step.
 - Hand-written CSS that works from small phones to wide desktops.
 - Responsive WebP photos from Unsplash, lazy-loaded with `srcset`. See [Photo credits](#photo-credits).
-- 140 automated tests covering scheduling, booking, the dashboard, the photos and the demo data.
+- 145 automated tests covering scheduling, booking, the dashboard, the photos and the demo data.
 
 ## Run it locally
 
@@ -73,7 +73,7 @@ Vercel detects Django from `manage.py` and serves the app through `config/wsgi.p
 
 1. Push this folder to a GitHub repository.
 2. In Vercel, choose **Add New > Project** and import the repository. The framework preset is detected as Django.
-3. Under **Environment Variables**, add `DJANGO_SECRET_KEY` with a long random string. To make one:
+3. Under **Environment Variables**, add `DJANGO_SECRET_KEY` with a long random string. You can skip this when a Postgres database is connected (see below). To make one:
    ```bash
    python -c "import secrets; print(secrets.token_urlsafe(50))"
    ```
@@ -96,12 +96,12 @@ For a real clinic, or for every change to persist for every visitor, add a Postg
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `DJANGO_SECRET_KEY` | Yes | Signs sessions and CSRF tokens. |
+| `DJANGO_SECRET_KEY` | Recommended | Signs logins and booking sessions. Without it, the app makes a private key from the database URL. With no database URL either, it uses the public key in `config/settings.py`, which is only fit for a demo. |
 | `DATABASE_URL` or `POSTGRES_URL` | No | Postgres connection URL. Without it, the throwaway SQLite database above is used. |
 | `CLINIC_TIMEZONE` | No | Clinic time zone for opening hours. Default `Asia/Singapore`. |
 | `CLINIC_CURRENCY` | No | Currency symbol. Default `$`. |
 | `DEMO_MODE` | No | `1` (default) shows the demo banner, demo login and reset button. Set `0` for a real clinic. |
-| `CRON_SECRET` | No | Turns on the nightly demo reset (see below). Use at least 16 random characters. |
+| `CRON_SECRET` | No | Limits the nightly demo reset to calls that carry this secret (see below). Use at least 16 random characters. |
 | `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_PASSWORD`, `DJANGO_SUPERUSER_EMAIL` | No | Creates a Django admin account for `/admin/` on first boot. |
 | `DJANGO_ALLOWED_HOSTS` | No | Extra host names, comma-separated, for a custom domain. `*.vercel.app` already works. |
 | `SEED_DEMO_DATA` | No | Set `0` to start with an empty database instead of demo data. |
@@ -110,7 +110,7 @@ For a real clinic, or for every change to persist for every visitor, add a Postg
 
 ### Nightly demo reset
 
-`vercel.json` schedules a daily call to `/cron/reset-demo/` at 19:00 UTC (3:00 AM in Singapore). Vercel sends `CRON_SECRET` as a bearer token, and the app reloads the demo data. Without `CRON_SECRET` the endpoint refuses the call, so nothing changes. The reset matters with Postgres: the demo data is loaded only once, so without it the diary ends 52 days after the first boot and past visits keep their old status. The SQLite demo already starts fresh with each new instance.
+`vercel.json` schedules a daily call to `/cron/reset-demo/` at 19:00 UTC (3:00 AM in Singapore). The app then reloads the demo data. With `CRON_SECRET` set, Vercel sends it as a bearer token and the app refuses any other call. Without it, the app accepts calls with Vercel Cron's user agent, at most one reset per clinic day. That is enough for the demo, where any visitor can already use **Reset demo data**. With `DEMO_MODE=0` the endpoint always refuses. The reset matters with Postgres: without it the diary ends 52 days after the demo data was loaded, and past visits keep their old status. The SQLite demo already starts fresh with each new instance.
 
 ## Project structure
 

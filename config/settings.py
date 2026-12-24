@@ -9,6 +9,7 @@ The same settings file works in three environments:
 * Vercel or anywhere with ``DATABASE_URL`` / ``POSTGRES_URL`` -> PostgreSQL.
 """
 
+import hashlib
 import os
 import warnings
 from pathlib import Path
@@ -36,8 +37,13 @@ def env_list(name: str) -> list[str]:
 
 DEBUG = env_bool("DJANGO_DEBUG", default=not ON_VERCEL)
 
+DATABASE_URL = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
+
 _INSECURE_DEFAULT_KEY = "django-insecure-ivory-oak-demo-key-set-DJANGO_SECRET_KEY-in-production"
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or _INSECURE_DEFAULT_KEY
+# Without DJANGO_SECRET_KEY the key is made from the database URL. That URL holds the database
+# password, so the key is private, and every server instance gets the same one.
+_DATABASE_KEY = hashlib.sha256(f"ivory-oak secret key {DATABASE_URL}".encode()).hexdigest() if DATABASE_URL else ""
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or _DATABASE_KEY or _INSECURE_DEFAULT_KEY
 if ON_VERCEL and SECRET_KEY == _INSECURE_DEFAULT_KEY:
     warnings.warn(
         "DJANGO_SECRET_KEY is not set. Using the public demo key: set it in the Vercel project settings.",
@@ -104,7 +110,6 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Database
 # ---------------------------------------------------------------------------
 
-DATABASE_URL = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
 SQLITE_OPTIONS = {
     "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
     "transaction_mode": "IMMEDIATE",
@@ -221,7 +226,8 @@ DEMO_MODE = env_bool("DEMO_MODE", default=True)
 DEMO_USERNAME = "demo"
 DEMO_PASSWORD = "demo12345"
 
-# Shared secret Vercel Cron sends as "Authorization: Bearer <CRON_SECRET>".
+# Shared secret Vercel Cron sends as "Authorization: Bearer <CRON_SECRET>". Optional: see
+# cron_reset_demo in clinic/views/dashboard.py.
 CRON_SECRET = os.environ.get("CRON_SECRET", "")
 
 CLINIC = {

@@ -19,6 +19,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Min
 from django.utils import timezone
 
 from .models import REFERENCE_ALPHABET, Appointment, Dentist, Patient, Service
@@ -326,6 +327,12 @@ def _demo_appointment(arng, patient, dentist, service, day, t, now, demo_user, r
         # untouched demo rows (see clinic/carry.py).
         status_changed_at=None,
     )
+
+
+def demo_loaded_on() -> date | None:
+    """The clinic day the demo data was loaded. Loading replaces every row, so the oldest change dates it."""
+    oldest = Appointment.objects.aggregate(oldest=Min("updated_at"))["oldest"]
+    return timezone.localdate(oldest) if oldest else None
 
 
 @transaction.atomic

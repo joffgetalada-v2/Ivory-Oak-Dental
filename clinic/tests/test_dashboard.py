@@ -1,6 +1,6 @@
 import csv
 import io
-from datetime import time, timedelta
+from datetime import date, datetime, time, timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -8,6 +8,7 @@ from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from clinic.demo import seed_demo
 from clinic.models import Appointment, Dentist, Patient, Service
 
 from .base import ClinicTestCase, upcoming
@@ -432,6 +433,7 @@ class DemoAndOpsTests(ClinicTestCase):
         url = reverse("clinic:cron_reset_demo")
         self.assertEqual(self.client.get(url).status_code, 401)
         self.assertEqual(self.client.get(url, HTTP_AUTHORIZATION="Bearer nope").status_code, 401)
+        self.assertEqual(self.client.get(url, HTTP_USER_AGENT="vercel-cron/1.0").status_code, 401)
         stats = {"services": 1, "dentists": 1, "patients": 2, "appointments": 3}
         with mock.patch("clinic.views.dashboard.seed_demo", return_value=stats) as seed:
             response = self.client.get(url, HTTP_AUTHORIZATION="Bearer s3cret")
@@ -440,9 +442,42 @@ class DemoAndOpsTests(ClinicTestCase):
         seed.assert_called_once()
 
     @override_settings(CRON_SECRET="")
-    def test_cron_reset_is_off_without_a_secret(self):
-        response = self.client.get(reverse("clinic:cron_reset_demo"), HTTP_AUTHORIZATION="Bearer ")
+    def test_cron_reset_without_a_secret_takes_only_vercel_cron(self):
+        url = reverse("clinic:cron_reset_demo")
+        with mock.patch("clinic.views.dashboard.seed_demo", return_value={"patients": 2}) as seed:
+            self.assertEqual(self.client.get(url).status_code, 401)
+            self.assertEqual(self.client.get(url, HTTP_AUTHORIZATION="Bearer ").status_code, 401)
+            seed.assert_not_called()
+            response = self.client.get(url, HTTP_USER_AGENT="vercel-cron/1.0")
+        self.assertEqual(response.json(), {"ok": True, "patients": 2})
+        seed.assert_called_once()
+
+    @override_settings(CRON_SECRET="")
+    def test_cron_reset_without_a_secret_refreshes_the_demo_once_a_day(self):
+        url = reverse("clinic:cron_reset_demo")
+        tz = timezone.get_current_timezone()
+        unfinished = Appointment.objects.filter(
+            date__lt=date(2026, 12, 25), status__in=[Appointment.Status.PENDING, Appointment.Status.CONFIRMED]
+        )
+        with mock.patch("django.utils.timezone.now", return_value=datetime(2026, 12, 19, 20, 52, tzinfo=tz)):
+            seed_demo()
+        self.assertTrue(unfinished.exists())
+        with mock.patch("django.utils.timezone.now", return_value=datetime(2026, 12, 25, 3, 10, tzinfo=tz)):
+            first = self.client.get(url, HTTP_USER_AGENT="vercel-cron/1.0").json()
+            self.assertGreater(first["appointments"], 300)
+            self.assertFalse(unfinished.exists(), "past visits must not stay pending or confirmed")
+            kept = Patient.objects.create(first_name="Booked", last_name="Later", phone="(415) 555-0126")
+            second = self.client.get(url, HTTP_USER_AGENT="vercel-cron/1.0").json()
+        self.assertEqual(second["ok"], True)
+        self.assertIn("skipped", second)
+        self.assertTrue(Patient.objects.filter(pk=kept.pk).exists())
+
+    @override_settings(CRON_SECRET="", DEMO_MODE=False)
+    def test_cron_reset_never_runs_outside_demo_mode(self):
+        with mock.patch("clinic.views.dashboard.seed_demo") as seed:
+            response = self.client.get(reverse("clinic:cron_reset_demo"), HTTP_USER_AGENT="vercel-cron/1.0")
         self.assertEqual(response.status_code, 401)
+        seed.assert_not_called()
 
     def test_healthz(self):
         data = self.client.get(reverse("clinic:healthz")).json()

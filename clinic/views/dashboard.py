@@ -21,7 +21,7 @@ from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from .. import carry, scheduling
-from ..demo import ensure_demo_user, seed_demo
+from ..demo import demo_loaded_on, ensure_demo_user, seed_demo
 from ..forms import AppointmentForm, DentistForm, PatientForm, ServiceForm, StatusForm
 from ..models import Appointment, Dentist, Patient, Service
 
@@ -735,10 +735,20 @@ def demo_reset(request):
 
 @require_GET
 def cron_reset_demo(request):
-    """Nightly reset for persistent demo databases (Vercel Cron sends the secret)."""
-    secret = settings.CRON_SECRET
-    if not (settings.DEMO_MODE and secret and request.headers.get("Authorization") == f"Bearer {secret}"):
+    """Nightly reset for persistent demo databases, called by Vercel Cron (see vercel.json).
+
+    With CRON_SECRET set, Vercel sends it and any other call is refused. Without it, the call must
+    carry Vercel Cron's user agent and resets at most once per clinic day. A user agent can be
+    faked, but that gains nothing: any visitor can already reset the demo from the dashboard.
+    """
+    if settings.CRON_SECRET:
+        allowed = request.headers.get("Authorization") == f"Bearer {settings.CRON_SECRET}"
+    else:
+        allowed = request.headers.get("User-Agent", "").startswith("vercel-cron/")
+    if not (settings.DEMO_MODE and allowed):
         return JsonResponse({"ok": False}, status=401)
+    if not settings.CRON_SECRET and demo_loaded_on() == timezone.localdate():
+        return JsonResponse({"ok": True, "skipped": "Today's demo data is already loaded."})
     return JsonResponse({"ok": True, **seed_demo()})
 
 
