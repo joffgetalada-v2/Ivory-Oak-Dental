@@ -54,8 +54,8 @@ Adjust the field names to match the portfolio's data file:
 - **Full patient records.** Add, edit, search as you type, archive and restore, delete, and export to CSV.
 - **Serverless-friendly.** The live demo keeps its data in a free Neon Postgres database shared by every Vercel instance, and migrates and seeds it on first boot. With no database at all, each instance builds its own SQLite demo on start, and a signed cookie carries each visitor's own bookings and cancellations between instances.
 - **Interactive without a framework.** A treatment explorer, a before/after slider, auto-playing reviews, a gallery viewer, a searchable FAQ and filters, all in plain JavaScript on top of pages that work without it. Motion switches off for visitors who prefer reduced motion.
-- **Tested.** 145 automated tests cover scheduling rules, the booking flow, the dashboard, the photos and the demo data.
+- **Tested.** 153 automated tests cover scheduling rules, the booking flow, the dashboard, the photos and the demo data.
 
 ## Demo access
 
-On the deployed site, open `/accounts/login/` and choose **Continue as demo receptionist**. Or sign in as `demo` with password `demo12345`. Visitors can try everything, and the demo data resets.
+On the deployed site, open `/accounts/login/` and choose **Continue as demo receptionist**. Or sign in as `demo` with password `demo12345`. Visitors can try everything. Their changes stay until someone chooses **Reset demo data**.

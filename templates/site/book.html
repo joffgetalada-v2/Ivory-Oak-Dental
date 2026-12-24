@@ -148,7 +148,7 @@
         </div>
         <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
         <button type="submit" class="btn btn-primary btn-lg btn-block booking-submit">{% icon 'calendar-check' 18 %} Confirm booking</button>
-        <p class="tiny muted center">Demo site: no e-mails or texts are sent.</p>
+        <p class="tiny muted center">{% if DEMO_MODE %}Demo site: please use made-up details. {% endif %}No e-mails or texts are sent.</p>
       </div>
     </section>
   </form>

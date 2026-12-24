@@ -56,6 +56,6 @@ urlpatterns = [
     path("dashboard/services/<int:pk>/edit/", dashboard.ServiceUpdateView.as_view(), name="service_update"),
     path("dashboard/demo/reset/", dashboard.demo_reset, name="demo_reset"),
     # Operations
-    path("cron/reset-demo/", dashboard.cron_reset_demo, name="cron_reset_demo"),
+    path("cron/refresh-demo/", dashboard.cron_refresh_demo, name="cron_refresh_demo"),
     path("healthz/", dashboard.healthz, name="healthz"),
 ]

@@ -55,8 +55,8 @@
         <a class="btn btn-primary btn-sm" href="{% url 'clinic:appointment_create' %}">{% icon 'plus' 16 %}<span class="hide-xs"> New appointment</span></a>
       </div>
     </header>
-    {% if DEMO_MODE and EPHEMERAL_DEMO_DB %}
-      <div class="demo-note">{% icon 'info' 15 %} Demo mode: your changes are kept for a while, then the demo data refreshes automatically.</div>
+    {% if DEMO_MODE %}
+      <div class="demo-note">{% icon 'info' 15 %} {% if EPHEMERAL_DEMO_DB %}Demo mode: your changes are kept for a while, then the demo data refreshes automatically.{% else %}Demo mode: everyone who opens this demo shares the same data. Please don't enter real patient details.{% endif %}</div>
     {% endif %}
     <main id="main" class="content">
       {% block content %}{% endblock %}

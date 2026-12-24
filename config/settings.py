@@ -227,7 +227,7 @@ DEMO_USERNAME = "demo"
 DEMO_PASSWORD = "demo12345"
 
 # Shared secret Vercel Cron sends as "Authorization: Bearer <CRON_SECRET>". Optional: see
-# cron_reset_demo in clinic/views/dashboard.py.
+# cron_refresh_demo in clinic/views/dashboard.py.
 CRON_SECRET = os.environ.get("CRON_SECRET", "")
 
 CLINIC = {

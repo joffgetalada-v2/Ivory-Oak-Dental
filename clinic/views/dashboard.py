@@ -21,7 +21,7 @@ from django.views.decorators.http import require_GET, require_POST
 from django.views.generic import CreateView, DeleteView, DetailView, ListView, UpdateView
 
 from .. import carry, scheduling
-from ..demo import demo_loaded_on, ensure_demo_user, seed_demo
+from ..demo import ensure_demo_user, refresh_demo, seed_demo
 from ..forms import AppointmentForm, DentistForm, PatientForm, ServiceForm, StatusForm
 from ..models import Appointment, Dentist, Patient, Service
 
@@ -428,7 +428,7 @@ class AppointmentCreateView(AppointmentFormMixin, CreateView):
 
 class AppointmentUpdateView(AppointmentFormMixin, UpdateView):
     def form_valid(self, form):
-        if "status" in form.changed_data:
+        if form.has_changed():  # any change, so refresh_demo sees the visit is no longer the loader's
             form.instance.status_changed_at = timezone.now()
         response = super().form_valid(form)
         carry.remember(self.request, self.object)
@@ -734,12 +734,12 @@ def demo_reset(request):
 
 
 @require_GET
-def cron_reset_demo(request):
-    """Nightly reset for persistent demo databases, called by Vercel Cron (see vercel.json).
+def cron_refresh_demo(request):
+    """Nightly upkeep of a shared demo diary, called by Vercel Cron (see vercel.json).
 
     With CRON_SECRET set, Vercel sends it and any other call is refused. Without it, the call must
-    carry Vercel Cron's user agent and resets at most once per clinic day. A user agent can be
-    faked, but that gains nothing: any visitor can already reset the demo from the dashboard.
+    carry Vercel Cron's user agent. That can be faked, but it gains nothing: the refresh removes
+    nothing, and a second run on the same day changes nothing.
     """
     if settings.CRON_SECRET:
         allowed = request.headers.get("Authorization") == f"Bearer {settings.CRON_SECRET}"
@@ -747,9 +747,7 @@ def cron_reset_demo(request):
         allowed = request.headers.get("User-Agent", "").startswith("vercel-cron/")
     if not (settings.DEMO_MODE and allowed):
         return JsonResponse({"ok": False}, status=401)
-    if not settings.CRON_SECRET and demo_loaded_on() == timezone.localdate():
-        return JsonResponse({"ok": True, "skipped": "Today's demo data is already loaded."})
-    return JsonResponse({"ok": True, **seed_demo()})
+    return JsonResponse({"ok": True, **refresh_demo()})
 
 
 @require_GET

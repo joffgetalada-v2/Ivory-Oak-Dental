@@ -31,7 +31,7 @@ Ivory & Oak is a fictional clinic. All names, phone numbers and e-mail addresses
 - Django 5.2 LTS, server-rendered templates, and plain JavaScript with no build step.
 - Hand-written CSS that works from small phones to wide desktops.
 - Responsive WebP photos from Unsplash, lazy-loaded with `srcset`. See [Photo credits](#photo-credits).
-- 145 automated tests covering scheduling, booking, the dashboard, the photos and the demo data.
+- 153 automated tests covering scheduling, booking, the dashboard, the photos and the demo data.
 
 ## Run it locally
 
@@ -101,16 +101,20 @@ For a real clinic, or for every change to persist for every visitor, add a Postg
 | `CLINIC_TIMEZONE` | No | Clinic time zone for opening hours. Default `Asia/Singapore`. |
 | `CLINIC_CURRENCY` | No | Currency symbol. Default `$`. |
 | `DEMO_MODE` | No | `1` (default) shows the demo banner, demo login and reset button. Set `0` for a real clinic. |
-| `CRON_SECRET` | No | Limits the nightly demo reset to calls that carry this secret (see below). Use at least 16 random characters. |
+| `CRON_SECRET` | No | Limits the nightly demo refresh to calls that carry this secret (see below). Use at least 16 random characters. |
 | `DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_PASSWORD`, `DJANGO_SUPERUSER_EMAIL` | No | Creates a Django admin account for `/admin/` on first boot. |
 | `DJANGO_ALLOWED_HOSTS` | No | Extra host names, comma-separated, for a custom domain. `*.vercel.app` already works. |
 | `SEED_DEMO_DATA` | No | Set `0` to start with an empty database instead of demo data. |
 
 `.env.example` lists the same variables.
 
-### Nightly demo reset
+### Nightly demo refresh
 
-`vercel.json` schedules a daily call to `/cron/reset-demo/` at 19:00 UTC (3:00 AM in Singapore). The app then reloads the demo data. With `CRON_SECRET` set, Vercel sends it as a bearer token and the app refuses any other call. Without it, the app accepts calls with Vercel Cron's user agent, at most one reset per clinic day. That is enough for the demo, where any visitor can already use **Reset demo data**. With `DEMO_MODE=0` the endpoint always refuses. The reset matters with Postgres: without it the diary ends 52 days after the demo data was loaded, and past visits keep their old status. The SQLite demo already starts fresh with each new instance.
+`vercel.json` schedules a daily call to `/cron/refresh-demo/` at 19:00 UTC (3:00 AM in Singapore, or up to an hour later on Vercel's Hobby plan). The app then marks visits that are over as completed or no-show, and fills the days that came within reach since the last run. Without it, the diary would end 52 days after the demo data was loaded, and past visits would keep their old status.
+
+The refresh removes nothing. Bookings, cancellations and all other changes stay until someone chooses **Reset demo data** in the dashboard, which replaces everything.
+
+With `CRON_SECRET` set, Vercel sends it as a bearer token and the app refuses any other call. Without it, the app accepts calls with Vercel Cron's user agent. A faked call does no harm, because a second run on the same day changes nothing. With `DEMO_MODE=0` the address always refuses. The SQLite demo already starts fresh with each new instance.
 
 ## Project structure
 

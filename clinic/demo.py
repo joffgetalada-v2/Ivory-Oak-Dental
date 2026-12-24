@@ -12,6 +12,7 @@ own copy, and the copies must agree on which times are free.
 from __future__ import annotations
 
 import random
+from collections import defaultdict
 from itertools import accumulate
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -19,7 +20,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Min
+from django.db.models import Max
 from django.utils import timezone
 
 from .models import REFERENCE_ALPHABET, Appointment, Dentist, Patient, Service
@@ -183,6 +184,7 @@ LAST_NAMES = [
     "Ramos", "Hughes", "Foster", "Murphy", "Rivera", "Costa", "Novak", "Fischer", "Okoro", "Silva",
     "Larsen", "Dubois", "Haddad", "Ivanova", "Moreau", "Tanaka", "Schmidt", "O'Connor",
 ]
+DAYS_BACK = 35
 PATIENT_COUNT = 360
 CHILD_SHARE = 0.13
 # Visits are shared out in fortnight blocks fixed to the calendar: a patient has at most
@@ -231,6 +233,15 @@ INTERNAL_NOTES = [
 
 # Share of each dentist's working time that is booked, by weekday (0 = Monday).
 WEEKDAY_FILL = {0: 0.66, 1: 0.58, 2: 0.6, 3: 0.56, 4: 0.62, 5: 0.7, 6: 0.0}
+
+
+def _days_ahead() -> int:
+    """How far the diary runs: a week past the online booking horizon.
+
+    An instance that stays up for a few days, or a refresh that is late, then still shows a
+    filled diary on the furthest days patients can book.
+    """
+    return settings.ONLINE_BOOKING_HORIZON_DAYS + 7
 
 
 def fill_rate(day: date) -> float:
@@ -323,27 +334,71 @@ def _demo_appointment(arng, patient, dentist, service, day, t, now, demo_user, r
         internal_notes=internal_notes,
         created_by=demo_user if channel in ("front_desk", "phone") else None,
         created_at=created_at,
-        # Left empty: a change carried over from a visitor's browser always applies to
-        # untouched demo rows (see clinic/carry.py).
+        # Left empty: only rows nobody has touched have no time here. refresh_demo tells them
+        # apart by it, and clinic/carry.py lets a visitor's carried change replace them.
         status_changed_at=None,
     )
 
 
-def demo_loaded_on() -> date | None:
-    """The clinic day the demo data was loaded. Loading replaces every row, so the oldest change dates it."""
-    oldest = Appointment.objects.aggregate(oldest=Min("updated_at"))["oldest"]
-    return timezone.localdate(oldest) if oldest else None
+def _diary(seed, first, last, now, dentists, pools, demo_user, references) -> list[Appointment]:
+    """Unsaved visits for every working day from ``first`` to ``last``."""
+    service_weights = {
+        "Check-up & Clean": 6, "Kids' Dental Visit": 6, "Braces Adjustment": 6, "Tooth-Colored Fillings": 4,
+        "Clear Aligner Consultation": 3, "Deep Cleaning": 2, "Teeth Whitening": 2, "Emergency Appointment": 2,
+        "Root Canal Treatment": 2, "Dental Crowns": 1, "Veneer Consultation": 1, "Wisdom Tooth Removal": 2,
+        "Implant Consultation": 2,
+    }
+    dentist_services = {d.pk: list(d.services.filter(is_active=True)) for d in dentists}
+    service_cum = {
+        pk: list(accumulate(service_weights.get(s.name, 1) for s in offered))
+        for pk, offered in dentist_services.items()
+    }
+    appointments = []
+
+    # Start at the beginning of a block so patients are shared out the same way whatever the
+    # first stored day is. Days before ``first`` are worked out but not stored.
+    day = first - timedelta(days=(first.toordinal() - 1) % BLOCK_DAYS)
+    block_rng, seen_in_block = None, set()
+    while day <= last:
+        if block_rng is None or (day.toordinal() - 1) % BLOCK_DAYS == 0:
+            block_rng, seen_in_block = _rng(seed, "patients", day), set()
+        seen_today: set[int] = set()
+        for dentist in dentists:
+            offered = dentist_services[dentist.pk]
+            if not offered:
+                continue
+            slot_rng = _rng(seed, day, dentist.last_name)
+            for w_start, w_end in working_windows(dentist, day):
+                t = w_start
+                while t < w_end:
+                    service = slot_rng.choices(offered, cum_weights=service_cum[dentist.pk])[0]
+                    booked = slot_rng.random() < fill_rate(day)
+                    gap = slot_rng.choice([15, 30, 30, 45])
+                    pause = 15 if slot_rng.random() < 0.2 else 0
+                    duration = service.duration_minutes
+                    if not booked or t + duration > w_end:
+                        t += gap
+                        continue
+                    pool, cum = pools["pediatric" if service.category == "pediatric" else "default"]
+                    patient = _pick_patient(block_rng, pool, cum, seen_in_block, seen_today)
+                    seen_in_block.add(patient.pk)
+                    seen_today.add(patient.pk)
+                    if day >= first:
+                        appointment = _demo_appointment(
+                            _rng(seed, day, dentist.last_name, t), patient, dentist, service, day, t, now,
+                            demo_user, references,
+                        )
+                        appointments.append(appointment)
+                    t += duration + pause
+        day += timedelta(days=1)
+    return appointments
 
 
 @transaction.atomic
-def seed_demo(*, seed: int = 2026, days_back: int = 35, days_ahead: int | None = None) -> dict:
-    """Replace all clinic data with a fresh, fictional demo data set.
-
-    The diary runs a week past the online booking horizon, so an instance that stays up for a
-    few days still shows a filled diary on the furthest days patients can book.
-    """
+def seed_demo(*, seed: int = 2026, days_back: int = DAYS_BACK, days_ahead: int | None = None) -> dict:
+    """Replace all clinic data with a fresh, fictional demo data set."""
     if days_ahead is None:
-        days_ahead = settings.ONLINE_BOOKING_HORIZON_DAYS + 7
+        days_ahead = _days_ahead()
     rng = random.Random(seed)
     now = timezone.localtime()
     today = now.date()
@@ -438,60 +493,12 @@ def seed_demo(*, seed: int = 2026, days_back: int = 35, days_ahead: int | None =
     weights = {p.pk: rng.choice([1, 1, 2, 3]) for p in active}
 
     # -- appointments ----------------------------------------------------------
-    service_weights = {
-        "Check-up & Clean": 6, "Kids' Dental Visit": 6, "Braces Adjustment": 6, "Tooth-Colored Fillings": 4,
-        "Clear Aligner Consultation": 3, "Deep Cleaning": 2, "Teeth Whitening": 2, "Emergency Appointment": 2,
-        "Root Canal Treatment": 2, "Dental Crowns": 1, "Veneer Consultation": 1, "Wisdom Tooth Removal": 2,
-        "Implant Consultation": 2,
-    }
-    dentist_services = {d.pk: list(d.services.all()) for d in dentists}
-    service_cum = {
-        pk: list(accumulate(service_weights.get(s.name, 1) for s in offered))
-        for pk, offered in dentist_services.items()
-    }
     pools = {
         "pediatric": (children, list(accumulate(weights[p.pk] for p in children))),
         "default": (adults, list(accumulate(weights[p.pk] for p in adults))),
     }
-    references: set[str] = set()
-    appointments = []
-
     first, last = today - timedelta(days=days_back), today + timedelta(days=days_ahead)
-    # Start at the beginning of a block so patients are shared out the same way whatever the
-    # first stored day is. Days before ``first`` are worked out but not stored.
-    day = first - timedelta(days=(first.toordinal() - 1) % BLOCK_DAYS)
-    block_rng, seen_in_block = None, set()
-    while day <= last:
-        if block_rng is None or (day.toordinal() - 1) % BLOCK_DAYS == 0:
-            block_rng, seen_in_block = _rng(seed, "patients", day), set()
-        seen_today: set[int] = set()
-        for dentist in dentists:
-            offered = dentist_services[dentist.pk]
-            slot_rng = _rng(seed, day, dentist.last_name)
-            for w_start, w_end in working_windows(dentist, day):
-                t = w_start
-                while t < w_end:
-                    service = slot_rng.choices(offered, cum_weights=service_cum[dentist.pk])[0]
-                    booked = slot_rng.random() < fill_rate(day)
-                    gap = slot_rng.choice([15, 30, 30, 45])
-                    pause = 15 if slot_rng.random() < 0.2 else 0
-                    duration = service.duration_minutes
-                    if not booked or t + duration > w_end:
-                        t += gap
-                        continue
-                    pool, cum = pools["pediatric" if service.category == "pediatric" else "default"]
-                    patient = _pick_patient(block_rng, pool, cum, seen_in_block, seen_today)
-                    seen_in_block.add(patient.pk)
-                    seen_today.add(patient.pk)
-                    if day >= first:
-                        appointment = _demo_appointment(
-                            _rng(seed, day, dentist.last_name, t), patient, dentist, service, day, t, now,
-                            demo_user, references,
-                        )
-                        appointments.append(appointment)
-                    t += duration + pause
-        day += timedelta(days=1)
-
+    appointments = _diary(seed, first, last, now, dentists, pools, demo_user, set())
     Appointment.objects.bulk_create(appointments, batch_size=500)
     return {
         "services": len(services),
@@ -499,3 +506,60 @@ def seed_demo(*, seed: int = 2026, days_back: int = 35, days_ahead: int | None =
         "patients": len(patients),
         "appointments": len(appointments),
     }
+
+
+def _clash(a: Appointment, b: Appointment) -> bool:
+    """Whether two visits on one day share the patient, or the dentist at the same time."""
+    return a.patient_id == b.patient_id or (
+        a.dentist_id == b.dentist_id and a.start_time < b.end_time and b.start_time < a.end_time
+    )
+
+
+@transaction.atomic
+def refresh_demo(*, seed: int = 2026) -> dict:
+    """Keep a long-lived demo diary current, without undoing anything visitors did.
+
+    Runs every night (see vercel.json). Visits that are over get an outcome, and the days that
+    came within reach since the last run are filled for the loader's own dentists and patients.
+    A second run on the same day changes nothing.
+    """
+    now = timezone.localtime()
+    today = now.date()
+    status = Appointment.Status
+    # Rows the loader wrote and nobody has changed since (see _demo_appointment).
+    untouched = Appointment.objects.filter(status_changed_at=None)
+
+    over = Appointment.objects.filter(
+        date__lt=today, status__in=[status.PENDING, status.CONFIRMED, status.CHECKED_IN]
+    )
+    missed = [
+        pk for pk in over.filter(status_changed_at=None).values_list("pk", flat=True)
+        if _rng(seed, "no-show", pk).random() < 0.05
+    ]
+    no_shows = over.filter(pk__in=missed).update(status=status.NO_SHOW)
+    completed = over.update(status=status.COMPLETED)
+
+    adults, children = [], []
+    for patient in Patient.objects.filter(is_archived=False, appointments__in=untouched).distinct():
+        (children if patient.age is not None and patient.age < 18 else adults).append(patient)
+    last = today + timedelta(days=_days_ahead())
+    filled_to = untouched.filter(date__lte=last).aggregate(last=Max("date"))["last"]
+    added = []
+    if filled_to and filled_to < last and adults and children:
+        first = max(filled_to, today - timedelta(days=DAYS_BACK)) + timedelta(days=1)
+        dentists = Dentist.objects.filter(appointments__in=untouched).distinct()
+        pools = {
+            "pediatric": (children, range(1, len(children) + 1)),
+            "default": (adults, range(1, len(adults) + 1)),
+        }
+        references = set(Appointment.objects.values_list("reference", flat=True))
+        visits = _diary(seed, first, last, now, dentists, pools, ensure_demo_user(), references)
+        booked = defaultdict(list)
+        for visit in Appointment.objects.filter(date__range=(first, last)):
+            booked[visit.date].append(visit)
+        added = [new for new in visits if not any(_clash(new, old) for old in booked[new.date])]
+        Appointment.objects.bulk_create(added)
+    if added and today.day % 3 == 0:
+        # About ten patients a month are new, as in the loaded data ("new this month").
+        Patient.objects.filter(pk=added[0].patient_id).update(created_at=now - timedelta(hours=9))
+    return {"completed": completed, "no_shows": no_shows, "added": len(added)}
